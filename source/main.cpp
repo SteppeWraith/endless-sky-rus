@@ -25,6 +25,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Files.h"
 #include "text/Font.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "FrameTimer.h"
 #include "GameData.h"
 #include "GameLoadingPanel.h"
@@ -170,6 +171,10 @@ int main(int argc, char *argv[])
 		// Load plugin settings and preferences before game data.
 		Preferences::Load();
 		PluginManager::LoadSettings();
+
+		// Load the interface language before any game data is parsed.
+		if(!Translation::Load(Preferences::Language()))
+			Preferences::SetLanguage("en");
 
 		TaskQueue queue;
 

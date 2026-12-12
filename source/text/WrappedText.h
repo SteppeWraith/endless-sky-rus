@@ -82,7 +82,7 @@ public:
 private:
 	void Wrap();
 	void AdjustLine(size_t &lineBegin, int &lineWidth, bool isEnd);
-	int Space(char c) const;
+	int Space(unsigned char c) const;
 
 
 private:

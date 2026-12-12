@@ -17,6 +17,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include "Logger.h"
 #include "Screen.h"
+#include "text/Translation.h"
 
 #ifdef _WIN32
 #include "windows/WinWindow.h"
@@ -542,7 +543,8 @@ void GameWindow::ExitWithError(const string &message, bool doPopUp)
 		SDL_MessageBoxData box;
 		box.flags = SDL_MESSAGEBOX_ERROR;
 		box.window = nullptr;
-		box.title = "Endless Sky: Error";
+		const string title = T("Endless Sky: Error");
+		box.title = title.c_str();
 		box.message = message.c_str();
 		box.colorScheme = nullptr;
 

@@ -16,6 +16,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Preferences.h"
 
 #include "text/Alignment.h"
+#include "text/Translation.h"
 #include "audio/Audio.h"
 #include "DataFile.h"
 #include "DataNode.h"
@@ -39,6 +40,7 @@ using namespace std;
 
 namespace {
 	map<string, bool> settings;
+	string language = "en";
 	int scrollSpeed = 60;
 	int tooltipActivation = 60;
 
@@ -221,6 +223,8 @@ namespace {
 
 void Preferences::Load()
 {
+	language = "en";
+
 	// These settings should be on by default. There is no need to specify
 	// values for settings that are off by default.
 	settings["Render motion blur"] = true;
@@ -323,6 +327,8 @@ void Preferences::Load()
 			targetAsteroidIndex = clamp<int>(node.Value(1), 0, TARGET_ASTEROID_SETTINGS.size() - 1);
 		else if(key == "font size")
 			fontSizeIndex = max<int>(0, node.Value(1));
+		else if(key == "language" && hasValue)
+			language = node.Token(1);
 #ifdef _WIN32
 		else if(key == "Title bar theme")
 			titleBarThemeIndex = clamp<int>(node.Value(1), 0, TITLE_BAR_THEME_SETTINGS.size() - 1);
@@ -434,6 +440,7 @@ void Preferences::Save()
 	out.Write("Target asteroid based on", targetAsteroidIndex);
 	out.Write("previous saves", previousSaveCount);
 	out.Write("font size", fontSizeIndex);
+	out.Write("language", language);
 #ifdef _WIN32
 	if(WinVersion::SupportsDarkTheme())
 		out.Write("Title bar theme", titleBarThemeIndex);
@@ -458,6 +465,50 @@ bool Preferences::Has(const string &name)
 void Preferences::Set(const string &name, bool on)
 {
 	settings[name] = on;
+}
+
+
+
+const string &Preferences::Language()
+{
+	return language;
+}
+
+
+
+string Preferences::LanguageName()
+{
+	if(language == "en")
+		return "English";
+	if(language == "ru")
+		return "Russian";
+	return language;
+}
+
+
+
+void Preferences::SetLanguage(const string &newLanguage)
+{
+	language = newLanguage;
+}
+
+
+
+void Preferences::ToggleLanguage()
+{
+	const vector<string> &languages = Translation::AvailableLanguages();
+	if(languages.empty())
+		return;
+
+	auto it = find(languages.begin(), languages.end(), language);
+	const size_t index = (it == languages.end() ? 0 : static_cast<size_t>(it - languages.begin()));
+	const string previous = language;
+	language = languages[(index + 1) % languages.size()];
+	if(!Translation::Load(language))
+	{
+		language = previous;
+		Translation::Load(language);
+	}
 }
 
 

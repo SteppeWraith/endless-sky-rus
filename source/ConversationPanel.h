@@ -62,6 +62,7 @@ public:
 protected:
 	// Event handlers.
 	virtual bool KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, bool isNewPress) override;
+	virtual bool TextInput(const std::string &text) override;
 	virtual bool Drag(double dx, double dy) override;
 	virtual bool Scroll(double dx, double dy) override;
 	virtual bool Hover(int x, int y) override;
@@ -82,6 +83,8 @@ private:
 	// conditionally-skipped choices), return its "raw index" in the
 	// conversation (i.e. including conditionally-skipped choices)
 	int MapChoice(int n) const;
+	// Enable text input only while the player is entering their name.
+	void SetTextInputEnabled(bool enabled);
 
 
 private:
@@ -144,6 +147,7 @@ private:
 	// Text entry fields for changing the player's name.
 	std::string firstName;
 	std::string lastName;
+	bool textInputEnabled = false;
 	// Text substitutions (player's name, and ship name).
 	std::map<std::string, std::string> subs;
 

@@ -25,6 +25,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "text/Font.h"
 #include "text/FontSet.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Information.h"
 #include "Interface.h"
@@ -180,8 +181,8 @@ bool ShipInfoPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command,
 	}
 	else if(key == 'r')
 		GetUI().Push(ShipNameDialogPanel::Create(
-			DialogPanel::FunctionButton(this, "Rename", 'r', &ShipInfoPanel::Rename),
-			"Change this ship's name?", (*shipIt)->GivenName()));
+			DialogPanel::FunctionButton(this, T("Rename"), 'r', &ShipInfoPanel::Rename),
+			T("Change this ship's name?"), (*shipIt)->GivenName()));
 	else if(panelState.CanEdit() && (key == 'P' || (key == 'p' && shift) || key == 'k'))
 	{
 		if(shipIt->get() != player.Flagship() || (*shipIt)->IsParked())
@@ -201,19 +202,20 @@ bool ShipInfoPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command,
 			AddToUniques(shipIt->get()->Outfits());
 			AddToUniques(shipIt->get()->Cargo().Outfits());
 
-			string message = "Are you sure you want to disown \""
-				+ shipIt->get()->GivenName()
-				+ "\"? Disowning a ship rather than selling it means you will not get any money for it.";
+			string message = Format::Replace(T("Are you sure you want to disown \"<ship>\"? Disowning a ship "
+				"rather than selling it means you will not get any money for it."),
+				{{"ship", shipIt->get()->GivenName()}});
 			if(!uniqueOutfits.empty())
 			{
 				const int uniquesSize = uniqueOutfits.size();
 				const int detailedOutfitSize = (uniquesSize > 20 ? 19 : uniquesSize);
-				message += "\nThe following unique items carried by the ship will be lost:";
+				message += T("\nThe following unique items carried by the ship will be lost:");
 				auto it = uniqueOutfits.begin();
 				for(int i = 0; i < detailedOutfitSize; ++i)
 				{
-					message += "\n" + to_string(it->second) + " "
-						+ (it->second == 1 ? it->first->DisplayName() : it->first->PluralName());
+					message += Format::Replace(T("\n<count> <outfit>"),
+						{{"count", to_string(it->second)},
+						{"outfit", it->second == 1 ? it->first->DisplayName() : it->first->PluralName()}});
 					++it;
 				}
 				if(it != uniqueOutfits.end())
@@ -221,7 +223,8 @@ bool ShipInfoPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command,
 					int otherUniquesCount = 0;
 					for( ; it != uniqueOutfits.end(); ++it)
 						otherUniquesCount += it->second;
-					message += "\nand " + to_string(otherUniquesCount) + " other unique outfits";
+					message += Format::Replace(T("\nand <count> other unique outfits"),
+						{{"count", to_string(otherUniquesCount)}});
 				}
 			}
 
@@ -237,59 +240,60 @@ bool ShipInfoPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command,
 
 		auto AddUniqueMessage = [](const string &initial, const Outfit *outfit) -> string {
 			if(outfit->GetPrecise("unique"))
-				return initial + " This outfit is unique and you may not be able to regain it after jettisoning it.";
+				return initial + " " + T("This outfit is unique and you may not be able to regain it after "
+					"jettisoning it.");
 			return initial;
 		};
 
 		if(amount)
 		{
 			GetUI().Push(DialogPanel::RequestPositiveInteger(this, &ShipInfoPanel::DumpCommodities,
-				"How many tons of " + Format::LowerCase(selectedCommodity)
-					+ " do you want to jettison?", amount));
+				Format::Replace(T("How many tons of <commodity> do you want to jettison?"),
+					{{"commodity", Format::LowerCase(T(selectedCommodity))}}), amount));
 		}
 		else if(plunderAmount > 0 && selectedPlunder->Get("installable") < 0.)
 		{
 			GetUI().Push(DialogPanel::RequestPositiveInteger(this, &ShipInfoPanel::DumpPlunder,
-				"How many tons of " + Format::LowerCase(selectedPlunder->DisplayName())
-					+ " do you want to jettison?", plunderAmount));
+				Format::Replace(T("How many tons of <commodity> do you want to jettison?"),
+					{{"commodity", Format::LowerCase(selectedPlunder->DisplayName())}}), plunderAmount));
 		}
 		else if(plunderAmount == 1)
 		{
 			GetUI().Push(DialogPanel::CallFunctionIfOk(this, &ShipInfoPanel::Dump,
-				AddUniqueMessage("Are you sure you want to jettison a " + selectedPlunder->DisplayName() + "?",
-				selectedPlunder)));
+				AddUniqueMessage(Format::Replace(T("Are you sure you want to jettison a <outfit>?"),
+					{{"outfit", selectedPlunder->DisplayName()}}), selectedPlunder)));
 		}
 		else if(plunderAmount > 1)
 		{
 			GetUI().Push(DialogPanel::RequestPositiveInteger(this, &ShipInfoPanel::DumpPlunder,
-				AddUniqueMessage("How many " + selectedPlunder->PluralName() + " do you want to jettison?",
-				selectedPlunder), plunderAmount));
+				AddUniqueMessage(Format::Replace(T("How many <outfits> do you want to jettison?"),
+					{{"outfits", selectedPlunder->PluralName()}}), selectedPlunder), plunderAmount));
 		}
 		else if(outfitAmount == 1)
 		{
 			GetUI().Push(DialogPanel::CallFunctionIfOk(this, &ShipInfoPanel::Dump,
-				AddUniqueMessage("Are you sure you want to jettison a " + selectedOutfit->DisplayName() + "?",
-				selectedOutfit)));
+				AddUniqueMessage(Format::Replace(T("Are you sure you want to jettison a <outfit>?"),
+					{{"outfit", selectedOutfit->DisplayName()}}), selectedOutfit)));
 		}
 		else if(outfitAmount > 1)
 		{
 			GetUI().Push(DialogPanel::RequestPositiveInteger(this, &ShipInfoPanel::DumpInstalled,
-				AddUniqueMessage("How many " + selectedOutfit->PluralName() + " do you want to jettison?",
-				selectedOutfit), plunderAmount));
+				AddUniqueMessage(Format::Replace(T("How many <outfits> do you want to jettison?"),
+					{{"outfits", selectedOutfit->PluralName()}}), selectedOutfit), plunderAmount));
 		}
 		else if(commodities)
 		{
 			GetUI().Push(DialogPanel::CallFunctionIfOk(this, &ShipInfoPanel::Dump,
-				"Are you sure you want to jettison all of this ship's regular cargo?"));
+				T("Are you sure you want to jettison all of this ship's regular cargo?")));
 		}
 		else
 		{
 			GetUI().Push(DialogPanel::CallFunctionIfOk(this, &ShipInfoPanel::Dump,
-				"Are you sure you want to jettison all of this ship's cargo?"));
+				T("Are you sure you want to jettison all of this ship's cargo?")));
 		}
 	}
 	else if(!panelState.CanEdit() && (key == 'c' || key == 'j') && selectedOutfit && !selectedOutfit->Get("can jettison"))
-		GetUI().Push(DialogPanel::Info("This outfit cannot be jettisoned while it is installed."));
+		GetUI().Push(DialogPanel::Info(T("This outfit cannot be jettisoned while it is installed.")));
 	else if(command.Has(Command::MAP) || key == 'm')
 		GetUI().Push(new MissionPanel(player));
 	else if(key == 'l' && player.HasLogs())
@@ -418,7 +422,7 @@ void ShipInfoPanel::DrawShipStats(const Rectangle &bounds)
 
 	if(table.GetRowBounds().Contains(hoverPoint))
 		table.DrawHighlight(backColor);
-	table.DrawTruncatedPair("ship:", dim, ship.GivenName(), bright, Truncate::MIDDLE, true);
+	table.DrawTruncatedPair(T("ship:"), dim, ship.GivenName(), bright, Truncate::MIDDLE, true);
 
 	info.DrawAttributes(table.GetRowBounds().TopLeft() - Point(10., 10.));
 }
@@ -472,7 +476,7 @@ void ShipInfoPanel::DrawOutfits(const Rectangle &bounds, Rectangle &cargoBounds)
 		}
 
 		// Draw the category label.
-		table.Draw(category, bright);
+		table.Draw(T(category + ':'), bright);
 		table.Advance();
 		for(const Outfit *outfit : validOutfits)
 		{
@@ -483,7 +487,7 @@ void ShipInfoPanel::DrawOutfits(const Rectangle &bounds, Rectangle &cargoBounds)
 				if(start.X() + COLUMN_WIDTH > bounds.Right())
 					break;
 				table.DrawAt(start);
-				table.Draw(category, bright);
+				table.Draw(T(category + ':'), bright);
 				table.Advance();
 			}
 
@@ -577,7 +581,7 @@ void ShipInfoPanel::DrawWeapons(const Rectangle &bounds)
 	auto layout = Layout(static_cast<int>(LABEL_WIDTH), Truncate::BACK);
 	for(const Hardpoint &hardpoint : ship.Weapons())
 	{
-		string name = "[empty]";
+		string name = T("[empty]");
 		if(hardpoint.GetOutfit())
 			name = hardpoint.GetOutfit()->DisplayName();
 
@@ -624,7 +628,7 @@ void ShipInfoPanel::DrawWeapons(const Rectangle &bounds)
 	if(draggingIndex >= 0)
 	{
 		const Outfit *outfit = ship.Weapons()[draggingIndex].GetOutfit();
-		string name = outfit ? outfit->DisplayName() : "[empty]";
+		string name = outfit ? outfit->DisplayName() : T("[empty]");
 		Point pos(hoverPoint.X() - .5 * font.Width(name), hoverPoint.Y());
 		font.Draw(name, pos + Point(1., 1.), Color(0., 1.));
 		font.Draw(name, pos, bright);
@@ -653,7 +657,7 @@ void ShipInfoPanel::DrawCargo(const Rectangle &bounds)
 	bool hasSpace = (table.GetRowBounds().Bottom() < endY);
 	if((cargo.CommoditiesSize() || cargo.HasOutfits() || cargo.MissionCargoSize()) && hasSpace)
 	{
-		table.Draw("Cargo", bright);
+		table.Draw(T("Cargo"), bright);
 		table.Advance();
 		hasSpace = (table.GetRowBounds().Bottom() < endY);
 	}
@@ -668,7 +672,7 @@ void ShipInfoPanel::DrawCargo(const Rectangle &bounds)
 			if(it.first == selectedCommodity || it.first == hoverCommodity)
 				table.DrawHighlight(backColor);
 
-			table.Draw(it.first, dim);
+			table.Draw(T(it.first), dim);
 			table.Draw(to_string(it.second), bright);
 
 			// Truncate the list if there is not enough space.
@@ -715,7 +719,7 @@ void ShipInfoPanel::DrawCargo(const Rectangle &bounds)
 		for(const auto &it : cargo.MissionCargo())
 		{
 			// Capitalize the name of the cargo.
-			table.Draw(Format::Capitalize(it.first->Cargo()), dim);
+			table.Draw(Format::Capitalize(T(it.first->Cargo())), dim);
 			table.Draw(to_string(it.second), bright);
 
 			// Truncate the list if there is not enough space.
@@ -727,7 +731,7 @@ void ShipInfoPanel::DrawCargo(const Rectangle &bounds)
 	if(cargo.Passengers() && endY >= bounds.Top())
 	{
 		table.DrawAt(Point(bounds.Left(), endY) + Point(10., 8.));
-		table.Draw("passengers:", dim);
+		table.Draw(T("passengers:"), dim);
 		table.Draw(to_string(cargo.Passengers()), bright);
 	}
 }
@@ -833,8 +837,9 @@ void ShipInfoPanel::Dump()
 	else if(outfitAmount > 0)
 	{
 		(*shipIt)->JettisonInstalled(selectedOutfit, outfitAmount);
-		Messages::Add({"You jettisoned " + to_string(outfitAmount) + " "
-				+ (outfitAmount == 1 ? selectedOutfit->DisplayName() : selectedOutfit->PluralName()),
+		Messages::Add({Format::Replace(T("You jettisoned <count> <outfit>"),
+				{{"count", to_string(outfitAmount)},
+				{"outfit", outfitAmount == 1 ? selectedOutfit->DisplayName() : selectedOutfit->PluralName()}}),
 			GameData::MessageCategories().Get("normal")});
 	}
 	else if(commodities)
@@ -861,7 +866,8 @@ void ShipInfoPanel::Dump()
 
 	UpdateInfo();
 	if(loss)
-		Messages::Add({"You jettisoned " + Format::CreditString(loss) + " worth of cargo.",
+		Messages::Add({Format::Replace(T("You jettisoned <amount> worth of cargo."),
+				{{"amount", Format::CreditString(loss)}}),
 			GameData::MessageCategories().Get("normal")});
 }
 
@@ -878,7 +884,8 @@ void ShipInfoPanel::DumpPlunder(int count)
 		UpdateInfo();
 
 		if(loss)
-			Messages::Add({"You jettisoned " + Format::CreditString(loss) + " worth of cargo.",
+			Messages::Add({Format::Replace(T("You jettisoned <amount> worth of cargo."),
+					{{"amount", Format::CreditString(loss)}}),
 				GameData::MessageCategories().Get("normal")});
 	}
 }
@@ -898,7 +905,8 @@ void ShipInfoPanel::DumpCommodities(int count)
 		UpdateInfo();
 
 		if(loss)
-			Messages::Add({"You jettisoned " + Format::CreditString(loss) + " worth of cargo.",
+			Messages::Add({Format::Replace(T("You jettisoned <amount> worth of cargo."),
+					{{"amount", Format::CreditString(loss)}}),
 				GameData::MessageCategories().Get("normal")});
 	}
 }
@@ -913,8 +921,9 @@ void ShipInfoPanel::DumpInstalled(int count)
 		(*shipIt)->JettisonInstalled(selectedOutfit, count);
 		UpdateInfo();
 
-		Messages::Add({"You jettisoned " + to_string(count) + " "
-				+ (count == 1 ? selectedOutfit->DisplayName() : selectedOutfit->PluralName()),
+		Messages::Add({Format::Replace(T("You jettisoned <count> <outfit>"),
+				{{"count", to_string(count)},
+				{"outfit", count == 1 ? selectedOutfit->DisplayName() : selectedOutfit->PluralName()}}),
 			GameData::MessageCategories().Get("normal")});
 	}
 }

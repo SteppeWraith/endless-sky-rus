@@ -39,6 +39,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "shader/SpriteShader.h"
 #include "shader/StarField.h"
 #include "text/Table.h"
+#include "text/Translation.h"
 #include "text/Truncate.h"
 #include "UI.h"
 #include "text/WrappedText.h"
@@ -99,6 +100,7 @@ namespace {
 	const string AMMO_REFILL = "Auto refill ammo";
 	const string FASTFORWARD_CAPSLOCK_SYNC = "Sync FF to CapsLock";
 	const string TEXT_ALIGNMENT = "Text alignment";
+	const string LANGUAGE_SETTING = "Language";
 #ifdef _WIN32
 	const string TITLE_BAR_THEME = "Title bar theme";
 	const string WINDOW_ROUNDING = "Window rounding";
@@ -332,8 +334,8 @@ bool PreferencesPanel::Click(int x, int y, MouseButton button, int clicks)
 					{
 						this->editing = this->selected = index;
 					},
-					"Rebinding this key will change the keypress you need to access this menu. "
-					"You really shouldn't rebind this unless needed.", true));
+					T("Rebinding this key will change the keypress you need to access this menu. "
+					"You really shouldn't rebind this unless needed."), true));
 			else
 				editing = selected = index;
 		}
@@ -681,8 +683,8 @@ void PreferencesPanel::DrawControls()
 			}
 			table.DrawGap(10);
 			table.DrawUnderline(medium);
-			table.Draw(categoryString, bright);
-			table.Draw("Key", bright);
+			table.DrawTruncatedPair(T(categoryString), bright, T("Key"), bright,
+				Truncate::BACK, false);
 			table.DrawGap(5);
 		}
 		else
@@ -721,8 +723,8 @@ void PreferencesPanel::DrawControls()
 
 			const Color &keyColor = isFastForwardSyncToCapsLock ? dim : medium;
 			const Color &descColor = isFastForwardSyncToCapsLock ? dim : medium;
-			table.Draw(command.Description(), descColor);
-			table.Draw(command.KeyName(), isEditing ? bright : keyColor);
+			table.DrawTruncatedPair(T(command.Description()), descColor,
+				command.KeyName(), isEditing ? bright : keyColor, Truncate::BACK, false);
 		}
 	}
 }
@@ -839,6 +841,7 @@ void PreferencesPanel::DrawSettings()
 		"Extra fleet status messages",
 		"\n",
 		"Other",
+		LANGUAGE_SETTING,
 		"Always underline shortcuts",
 		REACTIVATE_HELP,
 		"Interrupt fast-forward",
@@ -890,7 +893,7 @@ void PreferencesPanel::DrawSettings()
 			isCategory = false;
 			table.DrawGap(10);
 			table.DrawUnderline(medium);
-			table.Draw(setting, bright);
+			table.Draw(T(setting), bright);
 			table.Advance();
 			table.DrawGap(5);
 			continue;
@@ -1132,6 +1135,11 @@ void PreferencesPanel::DrawSettings()
 			isOn = true;
 			text = Preferences::TextAlignmentSetting();
 		}
+		else if(setting == LANGUAGE_SETTING)
+		{
+			isOn = true;
+			text = Preferences::LanguageName();
+		}
 #ifdef _WIN32
 		else if(setting == TITLE_BAR_THEME)
 		{
@@ -1154,13 +1162,13 @@ void PreferencesPanel::DrawSettings()
 		}
 		else if(setting == selectedItem)
 		{
-			auto width = FontSet::Get(14).Width(setting);
+			auto width = FontSet::Get(14).Width(T(setting));
 			table.SetHighlight(-120, width - 110);
 			table.DrawHighlight(back);
 		}
 
-		table.Draw(setting, isOn ? medium : dim);
-		table.Draw(text, isOn ? bright : medium);
+		table.DrawTruncatedPair(T(setting), isOn ? medium : dim,
+			T(text), isOn ? bright : medium, Truncate::BACK, false);
 	}
 
 	// Sync the currently selected item after the preferences map has been populated.
@@ -1324,7 +1332,7 @@ void PreferencesPanel::RenderPluginDescription(const Plugin &plugin)
 
 	WrappedText wrap(font);
 	wrap.SetWrapWidth(box.Width());
-	static const string EMPTY = "(No description given.)";
+	static const string EMPTY = T("(No description given.)");
 	wrap.Wrap(plugin.aboutText.empty() ? EMPTY : plugin.CreateDescription());
 
 	descriptionHeight += wrap.Height();
@@ -1375,7 +1383,7 @@ void PreferencesPanel::Exit()
 {
 	if(Command::MENU.HasConflict() || !Command::MENU.HasBinding())
 	{
-		GetUI().Push(DialogPanel::Info("Menu keybind is not bound or has conflicts."));
+		GetUI().Push(DialogPanel::Info(T("Menu keybind is not bound or has conflicts.")));
 		return;
 	}
 
@@ -1404,7 +1412,7 @@ void PreferencesPanel::HandleSettingsString(const string &str, Point cursorPosit
 			// otherwise the dialog will show every time, which is annoying.
 			if(newZoom == ZOOM_FACTOR_MIN + ZOOM_FACTOR_INCREMENT)
 				GetUI().Push(DialogPanel::Info(
-					"Your screen resolution is too low to support a zoom level above 100%."));
+					T("Your screen resolution is too low to support a zoom level above 100%.")));
 			Screen::SetZoom(ZOOM_FACTOR_MIN);
 		}
 		// Convert to raw window coordinates, at the new zoom level.
@@ -1436,7 +1444,7 @@ void PreferencesPanel::HandleSettingsString(const string &str, Point cursorPosit
 	{
 		if(!Preferences::ToggleVSync())
 			GetUI().Push(DialogPanel::Info(
-				"Unable to change VSync state. (Your system's graphics settings may be controlling it instead.)"));
+				T("Unable to change VSync state. (Your system's graphics settings may be controlling it instead.)")));
 	}
 	else if(str == CAMERA_ACCELERATION)
 		Preferences::ToggleCameraAcceleration();
@@ -1511,6 +1519,8 @@ void PreferencesPanel::HandleSettingsString(const string &str, Point cursorPosit
 		Preferences::ToggleTextAlignment();
 		CustomEvents::SendAdjustText();
 	}
+	else if(str == LANGUAGE_SETTING)
+		Preferences::ToggleLanguage();
 	else if(str == ASTEROID_TARGETING)
 		Preferences::ToggleTargetAsteroidStrategy();
 #ifdef _WIN32

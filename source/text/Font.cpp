@@ -37,6 +37,80 @@ namespace {
 	bool showUnderlines = false;
 	const int KERN = 2;
 	const float UNDERLINE_OFFSET = 2.f;
+	// Text that is wider than its layout is condensed down to this scale before
+	// it is truncated. 0.75 keeps 14 px text readable while fitting most longer
+	// translations (Russian is typically 10-30% wider than English).
+	const float MIN_FIT_SCALE = .75f;
+
+	/// Decode one UTF-8 code point from it and advance the pointer. Invalid
+	/// sequences are replaced with U+FFFD so that the caller cannot get stuck.
+	char32_t DecodeCodePoint(const char *&it)
+	{
+		const unsigned char lead = static_cast<unsigned char>(*it);
+		if(lead < 0x80)
+		{
+			if(lead)
+				++it;
+			return lead;
+		}
+
+		int bytes = 0;
+		char32_t value = 0;
+		if((lead & 0xE0) == 0xC0)
+		{
+			bytes = 2;
+			value = lead & 0x1F;
+		}
+		else if((lead & 0xF0) == 0xE0)
+		{
+			bytes = 3;
+			value = lead & 0x0F;
+		}
+		else if((lead & 0xF8) == 0xF0)
+		{
+			bytes = 4;
+			value = lead & 0x07;
+		}
+		else
+		{
+			++it;
+			return 0xFFFD;
+		}
+
+		++it;
+		for(int i = 1; i < bytes; ++i)
+		{
+			const unsigned char c = static_cast<unsigned char>(*it);
+			if((c & 0xC0) != 0x80)
+				return 0xFFFD;
+			value = (value << 6) | (c & 0x3F);
+			++it;
+		}
+		return value;
+	}
+
+
+	// Move a byte offset left to the beginning of the UTF-8 sequence it points into.
+	size_t CodePointStartAtOrBefore(const string &str, size_t pos)
+	{
+		if(pos >= str.size())
+			return str.size();
+		while(pos > 0 && (static_cast<unsigned char>(str[pos]) & 0xC0) == 0x80)
+			--pos;
+		return pos;
+	}
+
+
+	// Move a byte offset right to the next UTF-8 sequence boundary.
+	size_t CodePointStartAtOrAfter(const string &str, size_t pos)
+	{
+		if(pos >= str.size())
+			return str.size();
+		while(pos < str.size() && (static_cast<unsigned char>(str[pos]) & 0xC0) == 0x80)
+			++pos;
+		return pos;
+	}
+
 
 	/// Shared VAO and VBO quad (0,0) -> (1,1)
 	GLuint vao = 0;
@@ -99,16 +173,17 @@ void Font::Draw(const DisplayText &text, const Point &point, const Color &color)
 void Font::DrawAliased(const DisplayText &text, double x, double y, const Color &color) const
 {
 	int width = -1;
-	const string truncText = TruncateText(text, width);
+	float xScale = 1.f;
+	const string fittedText = FittedText(text, width, xScale, ' ');
 	const auto &layout = text.GetLayout();
-	if(width >= 0)
+	if(layout.width >= 0)
 	{
 		if(layout.align == Alignment::CENTER)
-			x += (layout.width - width) / 2;
+			x += (layout.width - width) / 2.;
 		else if(layout.align == Alignment::RIGHT)
 			x += layout.width - width;
 	}
-	DrawAliased(truncText, x, y, color);
+	DrawAliased(fittedText, x, y, color, xScale);
 }
 
 
@@ -121,6 +196,13 @@ void Font::Draw(const string &str, const Point &point, const Color &color) const
 
 
 void Font::DrawAliased(const string &str, double x, double y, const Color &color) const
+{
+	DrawAliased(str, x, y, color, 1.f);
+}
+
+
+
+void Font::DrawAliased(const string &str, double x, double y, const Color &color, float xScale) const
 {
 	glUseProgram(shader->Object());
 	glBindTexture(GL_TEXTURE_2D, texture);
@@ -143,7 +225,7 @@ void Font::DrawAliased(const string &str, double x, double y, const Color &color
 		scale[1] = -2.f / screenHeight;
 	}
 	glUniform2fv(scaleI, 1, scale);
-	glUniform2f(glyphSizeI, glyphWidth, glyphHeight);
+	glUniform2f(glyphSizeI, glyphWidth * xScale, glyphHeight);
 
 	GLfloat textPos[2] = {
 		static_cast<float>(x - 1.),
@@ -154,8 +236,10 @@ void Font::DrawAliased(const string &str, double x, double y, const Color &color
 	bool doubleUnderlineChar = false;
 	const int underscoreGlyph = max(0, min(GLYPHS - 1, '_' - 32));
 
-	for(char c : str)
+	const char *it = str.c_str();
+	while(*it)
 	{
+		const char32_t c = DecodeCodePoint(it);
 		if(c == '_')
 		{
 			if(underlineChar)
@@ -169,14 +253,14 @@ void Font::DrawAliased(const string &str, double x, double y, const Color &color
 			isAfterSpace = !glyph;
 		if(!glyph)
 		{
-			textPos[0] += space;
+			textPos[0] += space * xScale;
 			continue;
 		}
 
 		glUniform1i(glyphI, glyph);
 		glUniform1f(aspectI, 1.f);
 
-		textPos[0] += advance[previous * GLYPHS + glyph] + KERN;
+		textPos[0] += (advance[previous * GLYPHS + glyph] + KERN) * xScale;
 		glUniform2fv(positionI, 1, textPos);
 
 		glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -227,8 +311,9 @@ int Font::Width(const string &str, char after) const
 int Font::FormattedWidth(const DisplayText &text, char after) const
 {
 	int width = -1;
-	const string truncText = TruncateText(text, width);
-	return width < 0 ? WidthRawString(truncText.c_str(), after) : width;
+	float xScale = 1.f;
+	FittedText(text, width, xScale, after);
+	return width;
 }
 
 
@@ -254,15 +339,48 @@ void Font::ShowUnderlines(bool show) noexcept
 
 
 
-int Font::Glyph(char c, bool isAfterSpace) noexcept
+int Font::Glyph(char32_t c, bool isAfterSpace) noexcept
 {
-	// Curly quotes.
+	// Curly quotes: use the typographic glyphs at the start of a quoted word.
 	if(c == '\'' && isAfterSpace)
-		return 96;
+		return 174;
 	if(c == '"' && isAfterSpace)
-		return 97;
+		return 171;
 
-	return max(0, min(GLYPHS - 3, c - 32));
+	// Non-breaking and other Unicode spaces are drawn as a plain space.
+	if(c == 0x00A0 || c == 0x202F)
+		return 0;
+
+	// Slots 0..97 keep the original ASCII atlas layout unchanged.
+	if(c >= 32 && c <= 126)
+		return static_cast<int>(c) - 32;
+
+	// Russian Cyrillic: U+0410..U+044F, plus capital and small Yo.
+	if(c >= 0x0410 && c <= 0x044F)
+		return 98 + static_cast<int>(c - 0x0410);
+	if(c == 0x0401)
+		return 162;
+	if(c == 0x0451)
+		return 163;
+
+	// Punctuation used by the Russian translation.
+	switch(c)
+	{
+		case 0x2116: return 164; // numero sign
+		case 0x00AB: return 165; // left guillemet
+		case 0x00BB: return 166; // right guillemet
+		case 0x2013: return 167; // en dash
+		case 0x2014: return 168; // em dash
+		case 0x2026: return 169; // ellipsis
+		case 0x201E: return 170; // low double quote
+		case 0x201C: return 171; // left double quote
+		case 0x201D: return 172; // right double quote
+		case 0x201A: return 173; // low single quote
+		case 0x2018: return 174; // left single quote
+		case 0x2019: return 175; // right single quote
+		case 0x2022: return 176; // bullet
+		default: return 0;
+	}
 }
 
 
@@ -407,13 +525,15 @@ int Font::WidthRawString(const char *str, char after) const noexcept
 	int previous = 0;
 	bool isAfterSpace = true;
 
-	for( ; *str; ++str)
+	const char *it = str;
+	while(*it)
 	{
-		if(*str == '_')
+		const char32_t c = DecodeCodePoint(it);
+		if(c == '_')
 			continue;
 
-		int glyph = Glyph(*str, isAfterSpace);
-		if(*str != '"' && *str != '\'')
+		int glyph = Glyph(c, isAfterSpace);
+		if(c != '"' && c != '\'')
 			isAfterSpace = !glyph;
 		if(!glyph)
 			width += space;
@@ -423,9 +543,59 @@ int Font::WidthRawString(const char *str, char after) const noexcept
 			previous = glyph;
 		}
 	}
-	width += advance[previous * GLYPHS + max(0, min(GLYPHS - 1, after - 32))];
+	width += advance[previous * GLYPHS + Glyph(static_cast<unsigned char>(after), false)];
 
 	return width;
+}
+
+
+
+// Resolve the text that should actually be drawn for the given layout. A
+// positive layout width is a hard cell: if the string is wider, it is condensed
+// horizontally (instead of overlapping the next UI element). If it would have
+// to be condensed below MIN_FIT_SCALE, it is truncated with an ellipsis too.
+string Font::FittedText(const DisplayText &text, int &width, float &xScale, char after) const
+{
+	width = -1;
+	xScale = 1.f;
+
+	const Layout &layout = text.GetLayout();
+	int truncatedWidth = -1;
+	string result = TruncateText(text, truncatedWidth);
+	const int naturalWidth = WidthRawString(result.c_str(), after);
+
+	if(layout.width < 0)
+	{
+		width = naturalWidth;
+		return result;
+	}
+	if(layout.truncate != Truncate::NONE)
+	{
+		width = truncatedWidth < 0 ? naturalWidth : truncatedWidth;
+		return result;
+	}
+	// A zero-width cell with no truncation is how the interface format encodes
+	// "the text decides its own width" (a label with only a "from" point).
+	if(layout.width == 0)
+	{
+		width = naturalWidth;
+		return result;
+	}
+	if(!layout.fit || naturalWidth <= layout.width)
+	{
+		width = naturalWidth;
+		return result;
+	}
+
+	xScale = max(MIN_FIT_SCALE, static_cast<float>(layout.width) / naturalWidth);
+	// If the text is still too wide at the minimum readable scale, truncate it.
+	if(naturalWidth * xScale > layout.width)
+	{
+		int target = static_cast<int>(layout.width / xScale);
+		result = TruncateBack(result, target);
+	}
+	width = max(1, static_cast<int>(round(WidthRawString(result.c_str(), after) * xScale)));
+	return result;
 }
 
 
@@ -461,7 +631,7 @@ string Font::TruncateBack(const string &str, int &width) const
 	return TruncateEndsOrMiddle(str, width,
 		[](const string &str, int charCount)
 		{
-			return str.substr(0, charCount) + "...";
+			return str.substr(0, CodePointStartAtOrBefore(str, charCount)) + "...";
 		});
 }
 
@@ -472,7 +642,8 @@ string Font::TruncateFront(const string &str, int &width) const
 	return TruncateEndsOrMiddle(str, width,
 		[](const string &str, int charCount)
 		{
-			return "..." + str.substr(str.size() - charCount);
+			const size_t start = CodePointStartAtOrAfter(str, str.size() - charCount);
+			return "..." + str.substr(start);
 		});
 }
 
@@ -483,7 +654,9 @@ string Font::TruncateMiddle(const string &str, int &width) const
 	return TruncateEndsOrMiddle(str, width,
 		[](const string &str, int charCount)
 		{
-			return str.substr(0, (charCount + 1) / 2) + "..." + str.substr(str.size() - charCount / 2);
+			const size_t front = CodePointStartAtOrBefore(str, (charCount + 1) / 2);
+			const size_t back = CodePointStartAtOrAfter(str, str.size() - charCount / 2);
+			return str.substr(0, front) + "..." + str.substr(back);
 		});
 }
 

@@ -15,6 +15,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #pragma once
 
+#include "Translation.h"
+
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -92,8 +94,8 @@ public:
 	// Convert a string into a number. As with the output of Number(), the
 	// string can have suffixes like "M", "B", etc.
 	static double Parse(const std::string &str);
-	// Replace a set of "keys," which must be strings in the form "<name>", with
-	// a new set of strings, and return the result.
+	// Replace a set of "keys" with a new set of strings, and return the result.
+	// Keys may be given as "<name>" or as the bare "name".
 	static std::string Replace(const std::string &source, const std::map<std::string, std::string> &keys);
 	// Recursively expand substitutions in all key/value pairs. Will detect
 	// infinite recursion; offending substitutions will not be expanded.
@@ -141,11 +143,13 @@ std::string Format::List(const C<T...> &elements,
 	std::advance(it, 1);
 	if(it == elements.end())
 		return result;
+	// Translation::Get is used directly because the template parameter pack
+	// above shadows the T() helper.
 	if(elements.size() == 2)
-		return result + " and " + toString(*it);
+		return result + Translation::Get(" and ") + toString(*it);
 	for( ; it != std::prev(elements.end()); std::advance(it, 1))
-		result += ", " + toString(*it);
-	return result + ", and " + toString(*it);
+		result += Translation::Get(", ") + toString(*it);
+	return result + Translation::Get(", and ") + toString(*it);
 }
 
 

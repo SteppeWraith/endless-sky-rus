@@ -237,7 +237,9 @@ void WrappedText::Wrap()
 
 	for(string::iterator it = text.begin(); it != text.end(); ++it)
 	{
-		const char c = *it;
+		// Compare as unsigned: UTF-8 continuation bytes are > 0x7F, and on
+		// platforms where char is signed they must not look like whitespace.
+		const unsigned char c = static_cast<unsigned char>(*it);
 
 		// Whitespace signals a word end - mark it and wrap the text if needed.
 		if(c <= ' ' && traversingWord)
@@ -350,7 +352,7 @@ void WrappedText::AdjustLine(size_t &lineBegin, int &lineWidth, bool isEnd)
 
 
 
-int WrappedText::Space(char c) const
+int WrappedText::Space(unsigned char c) const
 {
 	return (c == ' ') ? space : (c == '\t') ? tabWidth : 0;
 }

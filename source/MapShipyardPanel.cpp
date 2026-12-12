@@ -19,6 +19,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "CategoryList.h"
 #include "CoreStartData.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Gamerules.h"
 #include "Information.h"
@@ -224,8 +225,8 @@ void MapShipyardPanel::DrawItems()
 			const Ship *ship = GameData::Ships().Get(name);
 			string price = Format::CreditString(ship->Cost());
 
-			string info = Format::Number(ship->MaxShields()) + " shields / ";
-			info += Format::Number(ship->MaxHull()) + " hull";
+			string info = Format::Replace(T("<shields> shields / <hull> hull"),
+				{{"shields", Format::Number(ship->MaxShields())}, {"hull", Format::Number(ship->MaxHull())}});
 
 			bool isForSale = true;
 			unsigned parkedInSystem = 0;
@@ -257,8 +258,8 @@ void MapShipyardPanel::DrawItems()
 				onlyShowSoldHere || parkedInSystem == 0
 				? ""
 				: parkedInSystem == 1
-				? "1 ship parked"
-				: Format::Number(parkedInSystem) + " ships parked";
+				? T("1 ship parked")
+				: Format::Replace(T("<count> ships parked"), {{"count", Format::Number(parkedInSystem)}});
 			Draw(corner, ship->Thumbnail(), ship->CustomSwizzle(), isForSale, ship == selected,
 					ship->DisplayModelName(), ship->VariantMapShopName(), price, info, parking_details);
 			list.push_back(ship);

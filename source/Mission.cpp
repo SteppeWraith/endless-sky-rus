@@ -22,6 +22,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "DistanceMap.h"
 #include "Endpoint.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Government.h"
 #include "Logger.h"
@@ -1272,7 +1273,7 @@ bool Mission::Do(Trigger trigger, PlayerInfo &player, UI *ui, const shared_ptr<S
 		for(const NPC &npc : npcs)
 			if(npc.IsLeftBehind(player.GetSystem()))
 			{
-				ui->Push(DialogPanel::Info("This is a stop for one of your missions, but you have left a ship behind."));
+				ui->Push(DialogPanel::Info(T("This is a stop for one of your missions, but you have left a ship behind.")));
 				return false;
 			}
 
@@ -1451,7 +1452,7 @@ void Mission::Do(const ShipEvent &event, PlayerInfo &player, UI &ui)
 		{
 			hasFailed = true;
 			if(isVisible)
-				Messages::Add({message + "Mission failed: \"" + displayName + "\".",
+				Messages::Add({message + T("Mission failed") + ": \"" + displayName + "\".",
 					GameData::MessageCategories().Get("high")});
 		}
 	}
@@ -1650,21 +1651,32 @@ Mission Mission::Instantiate(const PlayerInfo &player, const shared_ptr<Ship> &b
 	map<string, string> subs;
 	GameData::GetTextReplacements().Substitutions(subs);
 	substitutions.Substitutions(subs);
-	subs["<commodity>"] = result.cargo;
+	subs["<commodity>"] = T(result.cargo);
 	subs["<tons>"] = Format::MassString(result.cargoSize);
 	subs["<cargo>"] = Format::CargoString(result.cargoSize, subs["<commodity>"]);
 	subs["<bunks>"] = to_string(result.passengers);
-	subs["<passengers>"] = (result.passengers == 1) ? "passenger" : "passengers";
-	subs["<fare>"] = (result.passengers == 1) ? "a passenger" : (subs["<bunks>"] + " passengers");
+	subs["<passengers>"] = TN("passenger", "passengers", result.passengers);
+	subs["<fare>"] = (result.passengers == 1) ? T("a passenger")
+		: (subs["<bunks>"] + " " + TN("passenger", "passengers", result.passengers));
 	if(player.GetPlanet())
 		subs["<origin>"] = player.GetPlanet()->DisplayName();
 	else if(boardingShip)
 		subs["<origin>"] = boardingShip->GivenName();
 	else if(player.GetSystem())
 		subs["<origin>"] = player.GetSystem()->DisplayName();
+	// "Planet in the System system" is a single, language-dependent phrase.
+	auto destinationName = [](const Planet *planet)
+	{
+		if(!planet)
+			return string();
+		string name = T("{planet} in the {system} system");
+		Format::ReplaceAll(name, "{planet}", planet->DisplayName());
+		Format::ReplaceAll(name, "{system}", planet->GetSystem()->DisplayName());
+		return name;
+	};
 	subs["<planet>"] = result.destination ? result.destination->DisplayName() : "";
 	subs["<system>"] = result.destination ? result.destination->GetSystem()->DisplayName() : "";
-	subs["<destination>"] = subs["<planet>"] + " in the " + subs["<system>"] + " system";
+	subs["<destination>"] = destinationName(result.destination);
 	subs["<date>"] = result.deadline.ToString();
 	subs["<day>"] = result.deadline.LongString();
 	if(result.paymentApparent)
@@ -1677,9 +1689,9 @@ Mission Mission::Instantiate(const PlayerInfo &player, const shared_ptr<Ship> &b
 	if(!result.stopovers.empty())
 	{
 		subs["<stopovers>"] = Format::List<set, const Planet *>(result.stopovers,
-			[](const Planet *const &planet)
+			[&destinationName](const Planet *const &planet)
 			{
-				return planet->DisplayName() + " in the " + planet->GetSystem()->DisplayName() + " system";
+				return destinationName(planet);
 			});
 		subs["<planet stopovers>"] = Format::List<set, const Planet *>(result.stopovers, getDisplayName);
 	}
@@ -1780,10 +1792,10 @@ Mission Mission::Instantiate(const PlayerInfo &player, const shared_ptr<Ship> &b
 		result.genericOnLand.emplace_back(action.Instantiate(subs, sourceSystem, jumps, payload));
 
 	// Perform substitution in the name and description.
-	result.displayName = Format::Replace(Phrase::ExpandPhrases(displayName), subs);
-	result.description = Format::Replace(Phrase::ExpandPhrases(description), subs);
-	result.clearance = Format::Replace(Phrase::ExpandPhrases(clearance), subs);
-	result.blocked = Format::Replace(Phrase::ExpandPhrases(blocked), subs);
+	result.displayName = Format::Replace(Phrase::ExpandPhrases(T(displayName)), subs);
+	result.description = Format::Replace(Phrase::ExpandPhrases(T(description)), subs);
+	result.clearance = Format::Replace(Phrase::ExpandPhrases(T(clearance)), subs);
+	result.blocked = Format::Replace(Phrase::ExpandPhrases(T(blocked)), subs);
 	result.clearanceFilter = clearanceFilter;
 	result.hasFullClearance = hasFullClearance;
 

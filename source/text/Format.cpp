@@ -15,6 +15,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include "Format.h"
 
+#include "Translation.h"
+#include "Utf8.h"
 #include "../Preferences.h"
 
 #include <algorithm>
@@ -29,6 +31,112 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 using namespace std;
 
 namespace {
+	// Russian uses a non-breaking space between digit groups and a comma as
+	// the decimal separator. The marker is replaced after the string is built.
+	constexpr char GROUP_MARK = '\x01';
+
+	bool UseRussianNumbers()
+	{
+		return Translation::Language() == "ru";
+	}
+
+
+	const char *GroupSeparator()
+	{
+		return UseRussianNumbers() ? "\xC2\xA0" : ",";
+	}
+
+
+	char DecimalSeparator()
+	{
+		return UseRussianNumbers() ? ',' : '.';
+	}
+
+
+	std::string LocalizeDecimalPoint(std::string number)
+	{
+		if(UseRussianNumbers())
+			replace(number.begin(), number.end(), '.', ',');
+		return number;
+	}
+
+
+	char32_t ToUpperCodePoint(char32_t c)
+	{
+		if(c >= 'a' && c <= 'z')
+			return c - ('a' - 'A');
+		if(c >= 0x430 && c <= 0x44F)
+			return c - 0x20;
+		if(c == 0x451)
+			return 0x401;
+		return c;
+	}
+
+
+	char32_t ToLowerCodePoint(char32_t c)
+	{
+		if(c >= 'A' && c <= 'Z')
+			return c + ('a' - 'A');
+		if(c >= 0x410 && c <= 0x42F)
+			return c + 0x20;
+		if(c == 0x401)
+			return 0x451;
+		return c;
+	}
+
+
+	bool IsSpace(char32_t c)
+	{
+		return c < 0x80 && isspace(static_cast<unsigned char>(c));
+	}
+
+
+	void AppendCodePoint(std::string &str, char32_t c)
+	{
+		if(c < 0x80)
+			str += static_cast<char>(c);
+		else if(c < 0x800)
+		{
+			str += static_cast<char>(0xC0 | (c >> 6));
+			str += static_cast<char>(0x80 | (c & 0x3F));
+		}
+		else if(c < 0x10000)
+		{
+			str += static_cast<char>(0xE0 | (c >> 12));
+			str += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+			str += static_cast<char>(0x80 | (c & 0x3F));
+		}
+		else
+		{
+			str += static_cast<char>(0xF0 | (c >> 18));
+			str += static_cast<char>(0x80 | ((c >> 12) & 0x3F));
+			str += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+			str += static_cast<char>(0x80 | (c & 0x3F));
+		}
+	}
+
+
+	struct FoldedChar {
+		size_t pos;
+		char32_t c;
+	};
+
+
+	std::vector<FoldedChar> FoldCase(const std::string &str)
+	{
+		std::vector<FoldedChar> result;
+		result.reserve(str.size());
+		size_t pos = 0;
+		while(pos < str.size())
+		{
+			const size_t start = pos;
+			const char32_t c = Utf8::DecodeCodePoint(str, pos);
+			result.push_back({start, ToLowerCodePoint(c)});
+		}
+		return result;
+	}
+
+
 	// The greatest number displayed without switching to scientific notation.
 	constexpr int64_t SCIENTIFIC_THRESHOLD = 1e15;
 	constexpr int64_t K = 1000;
@@ -128,7 +236,7 @@ namespace {
 		int places = 0;
 		do {
 			if(places && !(places % 3))
-				result += ',';
+				result += GROUP_MARK;
 			++places;
 
 			result += static_cast<char>('0' + value % 10);
@@ -139,6 +247,23 @@ namespace {
 			result += '-';
 
 		reverse(result.begin(), result.end());
+
+		const char *separator = GroupSeparator();
+		if(*separator == ',' && separator[1] == '\0')
+			replace(result.begin(), result.end(), GROUP_MARK, ',');
+		else
+		{
+			string localized;
+			localized.reserve(result.size() + 16);
+			for(char c : result)
+			{
+				if(c == GROUP_MARK)
+					localized += separator;
+				else
+					localized += c;
+			}
+			result.swap(localized);
+		}
 	}
 
 	// Format the decimal places of a double value, up to a given number of decimal places, and with
@@ -180,7 +305,7 @@ namespace {
 			digits[i] = digit;
 		}
 		// Append the digits to the result.
-		result += ".";
+		result += DecimalSeparator();
 		for(int i = 0; i < places; ++i)
 			result += to_string(digits[i]);
 		// Trim trailing zeros if desired.
@@ -217,6 +342,14 @@ namespace {
 			size_t length = right - left;
 			key.assign(source, left, length);
 			const string *sub = SubstitutionFor(key);
+			// Also accept a key without its angle brackets. Older callers pass
+			// maps like {{"rating", value}} while the source string contains
+			// "<rating>"; without this fallback the placeholder stays visible.
+			if(!sub && length > 2)
+			{
+				key.assign(source, left + 1, length - 2);
+				sub = SubstitutionFor(key);
+			}
 			if(sub)
 			{
 				target.append(source, start, left - start);
@@ -327,6 +460,22 @@ namespace {
 	// Return a string containing the setting to use for time formatting.
 	const char *TimestampFormatString()
 	{
+		// Russian timestamps use a 24-hour clock and numeric dates, so they do
+		// not depend on the C locale's English month and AM/PM names.
+		if(Translation::Language() == "ru")
+		{
+			switch(Preferences::GetDateFormat())
+			{
+				case Preferences::DateFormat::YMD:
+					return DEFAULT_TIMESTAMP_FORMAT;
+				case Preferences::DateFormat::MDY:
+					return "%H:%M:%S %m.%d.%Y";
+				case Preferences::DateFormat::DMY:
+				default:
+					return "%H:%M:%S %d.%m.%Y";
+			}
+		}
+
 		switch(Preferences::GetDateFormat())
 		{
 			case Preferences::DateFormat::YMD:
@@ -363,7 +512,7 @@ string Format::AbbreviatedNumber(int64_t value)
 		ostringstream out;
 		out.precision(3);
 		out << static_cast<double>(value);
-		return out.str();
+		return LocalizeDecimalPoint(out.str());
 	}
 
 	// Reserve enough space for something like "-123.456M".
@@ -388,7 +537,7 @@ string Format::AbbreviatedNumber(int64_t value)
 				result += static_cast<char>('0' + decimals % 10);
 				decimals /= 10;
 			}
-			result += '.';
+			result += DecimalSeparator();
 			absolute /= threshold;
 			break;
 		}
@@ -410,32 +559,38 @@ string Format::AbbreviatedNumber(double value, optional<int> decimalPlaces, bool
 
 
 // Convert the given number into abbreviated format as described in Format::AbbreviatedNumber,
-// then attach the ' credit' or ' credits' suffix to it.
+// then attach the translated 'credit' or 'credits' suffix to it.
 string Format::CreditString(int64_t value, bool abbreviated)
 {
-	if(value == 1)
-		return "1 credit";
-
-	return (abbreviated ? AbbreviatedNumber(value) : Number(value)) + " credits";
+	return (abbreviated ? AbbreviatedNumber(value) : Number(value))
+		+ " " + TN("credit", "credits", value);
 }
 
 
 
 // Writes the given number into a string,
-// then attach the ' ton' or ' tons' suffix to it.
+// then attach the translated 'ton' or 'tons' suffix to it.
 string Format::MassString(double amount)
 {
-	if(amount == 1)
-		return "1 ton";
-	return Format::Number(amount) + " tons";
+	// Fractional amounts use the plural form of the unit, but the plural
+	// category still has to be selected by an integer count.
+	int64_t count = static_cast<int64_t>(amount);
+	if(amount != floor(amount))
+		count = 2;
+
+	return Number(amount) + " " + TN("ton", "tons", count);
 }
 
 
 
-// Creates a string similar to '<amount> tons of <cargo>'.
+// Creates a string similar to '<amount> tons of <cargo>'. The order of the
+// amount and the cargo is language-dependent, so the pattern is translated.
 string Format::CargoString(double amount, const string &cargo)
 {
-	return MassString(amount) + " of " + cargo;
+	string result = T("{mass} of {cargo}");
+	ReplaceAll(result, "{mass}", MassString(amount));
+	ReplaceAll(result, "{cargo}", cargo);
+	return result;
 }
 
 
@@ -529,7 +684,7 @@ string Format::AmmoCount(int64_t value)
 		ostringstream out;
 		out.precision(1);
 		out << static_cast<double>(value);
-		return out.str();
+		return LocalizeDecimalPoint(out.str());
 	}
 
 	int64_t absolute = abs(value);
@@ -561,13 +716,13 @@ string Format::AmmoCount(int64_t value)
 			{
 				case 1:
 					tail /= threshold / 100;
-					result += '.';
+					result += DecimalSeparator();
 					result += '0' + tail / 10;
 					result += '0' + tail % 10;
 					break;
 				case 2:
 					tail /= threshold / 10;
-					result += '.';
+					result += DecimalSeparator();
 					result += '0' + tail;
 					break;
 				default:
@@ -600,7 +755,7 @@ string Format::Number(double value, optional<int> decimalPlaces, bool trimTraili
 		ostringstream out;
 		out.precision(3);
 		out << value;
-		return out.str();
+		return LocalizeDecimalPoint(out.str());
 	}
 
 	string result;
@@ -747,23 +902,32 @@ string Format::MLAForm(int64_t value, bool startOfSentence)
 
 // Convert a string into a number. As with the output of Number(), the
 // string can have suffixes like "M", "B", etc.
-// It can also contain spaces or "," as separators like 1,000 or 1 000.
-// Does not support parsing NaN or infinite values.
+// It can also contain spaces or commas as separators like 1,000 or 1 000.
+// The decimal separator follows the active language: '.' in English and ','
+// in Russian. Does not support parsing NaN or infinite values.
 double Format::Parse(const string &str)
 {
 	double place = 1.;
 	double value = 0.;
+	const char decimalSeparator = DecimalSeparator();
 
 	string::const_iterator it = str.begin();
 	string::const_iterator end = str.end();
-	while(it != end && (*it < '0' || *it > '9') && *it != '.')
+	while(it != end && (*it < '0' || *it > '9') && *it != decimalSeparator)
 		++it;
 
 	for( ; it != end; ++it)
 	{
-		if(*it == '.')
+		// Skip the UTF-8 bytes of a non-breaking space used as a group separator.
+		if(static_cast<unsigned char>(*it) == 0xC2 && it + 1 != end
+				&& static_cast<unsigned char>(*(it + 1)) == 0xA0)
+		{
+			++it;
+			continue;
+		}
+		if(*it == decimalSeparator)
 			place = .1;
-		else if(*it == ',' || *it == ' ') {}
+		else if(*it == '.' || *it == ',' || *it == ' ') {}
 		else if(*it < '0' || *it > '9')
 			break;
 		else
@@ -855,18 +1019,22 @@ void Format::ReplaceAll(string &text, const string &target, const string &replac
 
 string Format::Capitalize(const string &str)
 {
-	string result = str;
+	string result;
+	result.reserve(str.size());
 	bool first = true;
-	for(char &c : result)
+	size_t pos = 0;
+	while(pos < str.size())
 	{
-		if(isspace(static_cast<unsigned char>(c)))
+		char32_t c = Utf8::DecodeCodePoint(str, pos);
+		if(IsSpace(c))
 			first = true;
 		else
 		{
-			if(first && islower(static_cast<unsigned char>(c)))
-				c = toupper(static_cast<unsigned char>(c));
+			if(first)
+				c = ToUpperCodePoint(c);
 			first = false;
 		}
+		AppendCodePoint(result, c);
 	}
 	return result;
 }
@@ -875,9 +1043,14 @@ string Format::Capitalize(const string &str)
 
 string Format::LowerCase(const string &str)
 {
-	string result = str;
-	for(char &c : result)
-		c = tolower(static_cast<unsigned char>(c));
+	string result;
+	result.reserve(str.size());
+	size_t pos = 0;
+	while(pos < str.size())
+	{
+		const char32_t c = Utf8::DecodeCodePoint(str, pos);
+		AppendCodePoint(result, ToLowerCodePoint(c));
+	}
 	return result;
 }
 
@@ -1018,7 +1191,12 @@ string Format::ExpandConditions(const string &source, const ConditionGetter &get
 
 int Format::Search(const string &str, const string &sub)
 {
-	auto it = search(str.begin(), str.end(), sub.begin(), sub.end(),
-		[](unsigned char a, unsigned char b) { return toupper(a) == toupper(b); });
-	return (it == str.end() ? -1 : it - str.begin());
+	const vector<FoldedChar> haystack = FoldCase(str);
+	const vector<FoldedChar> needle = FoldCase(sub);
+	if(needle.empty())
+		return 0;
+
+	auto it = search(haystack.begin(), haystack.end(), needle.begin(), needle.end(),
+		[](const FoldedChar &a, const FoldedChar &b) { return a.c == b.c; });
+	return (it == haystack.end() ? -1 : static_cast<int>(it->pos));
 }

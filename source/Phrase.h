@@ -32,6 +32,12 @@ public:
 	// Replace all occurrences ${phrase name} with the expanded phrase from GameData::Phrases()
 	static std::string ExpandPhrases(const std::string &source);
 
+	// Set the hook used to translate the literal text emitted by Get(). The
+	// default hook looks the text up in the active translation catalog. Passing
+	// an empty function restores that default. Translating here, instead of when
+	// the phrase is loaded, means a language change also affects loaded data.
+	static void SetTranslator(std::function<std::string(const std::string &)> translator);
+
 
 public:
 	Phrase() = default;

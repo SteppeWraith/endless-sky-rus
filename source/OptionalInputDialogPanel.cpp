@@ -14,6 +14,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 */
 
 #include "OptionalInputDialogPanel.h"
+#include "text/Translation.h"
 
 using namespace std;
 
@@ -35,7 +36,7 @@ OptionalInputDialogPanel::OptionalInputDialogPanel(DialogInit &init,
 			optionalDoubleFun(value);
 		};
 	}
-	buttonThree = FunctionButton(this, "Unset", 'u', &OptionalInputDialogPanel::Unset);
+	buttonThree = FunctionButton(this, T("Unset"), 'u', &OptionalInputDialogPanel::Unset);
 	numButtons = 3;
 	DialogPanel::Resize();
 }

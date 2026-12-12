@@ -24,6 +24,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "shader/FillShader.h"
 #include "text/Font.h"
 #include "text/FontSet.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Gamerules.h"
 #include "Government.h"
@@ -509,7 +510,7 @@ bool ShopPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, boo
 	else if(key == SDLK_TAB)
 		activePane = (activePane == ShopPane::Main ? ShopPane::Sidebar : ShopPane::Main);
 	else if(key == 'f')
-		GetUI().Push(DialogPanel::RequestString(this, &ShopPanel::DoFind, "Search for:"));
+		GetUI().Push(DialogPanel::RequestString(this, &ShopPanel::DoFind, T("Search for:")));
 	else
 	{
 		TransactionResult result = HandleShortcuts(key);
@@ -810,9 +811,8 @@ void ShopPanel::DrawShipsSidebar()
 		*GameData::Colors().Get("shop side panel background"));
 
 	// Draw this string, centered in the side panel:
-	static const string YOURS = "Your Ships:";
 	Point yoursPoint(Screen::Right() - SIDEBAR_WIDTH, Screen::Top() + 10 - sidebarScroll.AnimatedValue());
-	font.Draw({YOURS, {SIDEBAR_WIDTH, Alignment::CENTER}}, yoursPoint, bright);
+	font.Draw({T("Your Ships:"), {SIDEBAR_WIDTH, Alignment::CENTER}}, yoursPoint, bright);
 
 	// Start below the "Your Ships" label, and draw them.
 	Point point(
@@ -1406,7 +1406,10 @@ void ShopPanel::DrawButton(const string &name, const Rectangle &buttonShape, boo
 	const Color *color = !isActive ? &inactive : hovering ? &hover : &active;
 
 	FillShader::Fill(buttonShape, back);
-	bigFont.Draw(name, buttonShape.Center() - .5 * Point(bigFont.Width(name), bigFont.Height()), *color);
+	const int textWidth = max(1, static_cast<int>(buttonShape.Width()) - 10);
+	const Layout textLayout(textWidth, Alignment::CENTER);
+	bigFont.Draw({name, textLayout},
+		buttonShape.Center() - .5 * Point(textWidth, bigFont.Height()), *color);
 
 	// Add this button to the buttonZones:
 	buttonZones.emplace_back(buttonShape, keyCode);

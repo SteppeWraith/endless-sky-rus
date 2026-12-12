@@ -39,12 +39,14 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "ShipInfoPanel.h"
 #include "System.h"
 #include "text/Table.h"
+#include "text/Translation.h"
 #include "TableArea.h"
 #include "text/Truncate.h"
 #include "UI.h"
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <utility>
 
 using namespace std;
@@ -56,6 +58,21 @@ namespace {
 	bool CompareName(const shared_ptr<Ship> &lhs, const shared_ptr<Ship> &rhs)
 	{
 		return lhs->GivenName() < rhs->GivenName();
+	}
+
+	string ColumnDisplayName(const string &name)
+	{
+		static const map<string, string> displayNames = {
+			{"ship", T("ship")},
+			{"model", T("model")},
+			{"system", T("system")},
+			{"shields", T("shields")},
+			{"hull", T("hull")},
+			{"fuel", T("fuel")},
+			{"crew", T("crew")},
+		};
+		auto it = displayNames.find(name);
+		return it == displayNames.end() ? name : it->second;
 	}
 
 	bool CompareModelName(const shared_ptr<Ship> &lhs, const shared_ptr<Ship> &rhs)
@@ -610,13 +627,13 @@ void PlayerInfoPanel::DrawPlayer(const Rectangle &bounds)
 	table.DrawAt(bounds.TopLeft() + Point(10., 8.));
 
 	CheckHover(table.GetRowBounds(), "player:");
-	table.DrawTruncatedPair("player:", dim, player.FirstName() + " " + player.LastName(),
+	table.DrawTruncatedPair(T("player:"), dim, player.FirstName() + " " + player.LastName(),
 		bright, Truncate::MIDDLE, true);
 	CheckHover(table.GetRowBounds(), "net worth:");
-	table.DrawTruncatedPair("net worth:", dim, Format::CreditString(player.Accounts().NetWorth()),
+	table.DrawTruncatedPair(T("net worth:"), dim, Format::CreditString(player.Accounts().NetWorth()),
 		bright, Truncate::MIDDLE, true);
 	CheckHover(table.GetRowBounds(), "time played:");
-	table.DrawTruncatedPair("time played:", dim, Format::PlayTime(player.GetPlayTime()),
+	table.DrawTruncatedPair(T("time played:"), dim, Format::PlayTime(player.GetPlayTime()),
 		bright, Truncate::MIDDLE, true);
 
 	// Determine the player's combat rating.
@@ -628,21 +645,21 @@ void PlayerInfoPanel::DrawPlayer(const Rectangle &bounds)
 		table.DrawGap(10);
 		table.DrawUnderline(dim);
 		CheckHover(table.GetRowBounds(), "combat rating:");
-		table.Draw("combat rating:", bright);
+		table.Draw(T("combat rating:"), bright);
 		table.Advance();
 		table.DrawGap(5);
 
 		CheckHover(table.GetRowBounds(), "rank:");
-		table.DrawTruncatedPair("rank:", dim,
+		table.DrawTruncatedPair(T("rank:"), dim,
 			to_string(combatLevel) + " - " + combatRating,
 			dim, Truncate::MIDDLE, false);
 		CheckHover(table.GetRowBounds(), "experience:");
-		table.DrawTruncatedPair("experience:", dim,
+		table.DrawTruncatedPair(T("experience:"), dim,
 			Format::Number(combatExperience), dim, Truncate::MIDDLE, false);
 		CheckHover(table.GetRowBounds(), "for next rank:");
 		bool maxRank = (combatRating == GameData::Rating("combat", combatLevel + 1));
-		table.DrawTruncatedPair("    for next rank:", dim,
-				maxRank ? "MAX" : Format::Number(ceil(exp(combatLevel + 1))),
+		table.DrawTruncatedPair(T("    for next rank:"), dim,
+				maxRank ? T("MAX") : Format::Number(ceil(exp(combatLevel + 1))),
 				dim, Truncate::MIDDLE, false);
 	}
 
@@ -662,17 +679,17 @@ void PlayerInfoPanel::DrawPlayer(const Rectangle &bounds)
 			table.DrawGap(10);
 			table.DrawUnderline(dim);
 			CheckHover(table.GetRowBounds(), "piracy threat:");
-			table.Draw("piracy threat:", bright);
+			table.Draw(T("piracy threat:"), bright);
 			table.Draw(Format::Percentage(prob, 0), dim);
 			table.DrawGap(5);
 
 			// Format the attraction and deterrence levels with tens places, so it
 			// is clear which is higher even if they round to the same level.
 			CheckHover(table.GetRowBounds(), "cargo:");
-			table.DrawTruncatedPair("cargo: " + attractionRating, dim,
+			table.DrawTruncatedPair(Format::Replace(T("cargo: <rating>"), {{"rating", attractionRating}}), dim,
 				"(+" + Format::Number(attractionLevel, 1, false) + ")", dim, Truncate::MIDDLE, false);
 			CheckHover(table.GetRowBounds(), "fleet:");
-			table.DrawTruncatedPair("fleet: " + deterrenceRating, dim,
+			table.DrawTruncatedPair(Format::Replace(T("fleet: <rating>"), {{"rating", deterrenceRating}}), dim,
 				"(-" + Format::Number(deterrenceLevel, 1, false) + ")", dim, Truncate::MIDDLE, false);
 		}
 	}
@@ -684,20 +701,20 @@ void PlayerInfoPanel::DrawPlayer(const Rectangle &bounds)
 	for(const auto &[name, value] : player.Accounts().SalariesIncome())
 		salary.emplace_back(name, value);
 	sort(salary.begin(), salary.end(), std::greater<>());
-	DrawList(salary, salaryArea, start, columnWidth, "salary:", player.Accounts().SalariesIncomeTotal(),
+	DrawList(salary, salaryArea, start, columnWidth, T("salary:"), player.Accounts().SalariesIncomeTotal(),
 		min<int>(salary.size(), 4) * 20);
 
 	vector<pair<string, int64_t>> tribute;
 	for(const auto &[planet, value] : player.GetTribute())
 		tribute.emplace_back(planet->TrueName(), value);
 	sort(tribute.begin(), tribute.end(), std::greater<>());
-	DrawList(tribute, tributeArea, start, columnWidth, "tribute:", player.GetTributeTotal(),
+	DrawList(tribute, tributeArea, start, columnWidth, T("tribute:"), player.GetTributeTotal(),
 		min<int>(tribute.size(), 4) * 20);
 
 	vector<pair<string, int64_t>> licenses;
 	for(const string &it : player.Licenses())
 		licenses.emplace_back(it, 1);
-	DrawList(licenses, licenseArea, start, columnWidth, "licenses:", licenses.size(),
+	DrawList(licenses, licenseArea, start, columnWidth, T("licenses:"), licenses.size(),
 		250. - start.Y(), false);
 }
 
@@ -743,7 +760,7 @@ void PlayerInfoPanel::DrawFleet(const Rectangle &bounds)
 			|| panelState.CurrentSort() == column.shipSort)
 				? bright : dim;
 
-		table.Draw(column.name, columnHeaderColor);
+		table.Draw(ColumnDisplayName(column.name), columnHeaderColor);
 
 		menuZones.emplace_back(zone, column.shipSort);
 	}

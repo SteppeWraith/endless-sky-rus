@@ -16,6 +16,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Date.h"
 
 #include "Preferences.h"
+#include "text/Translation.h"
 
 using namespace std;
 
@@ -27,6 +28,7 @@ namespace {
 	}
 
 	Preferences::DateFormat dateFormatInUse = Preferences::DateFormat::DMY;
+	string languageInUse;
 
 	// Months contain a variable number of days.
 	const int MDAYS[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
@@ -48,32 +50,48 @@ Date::Date(int day, int month, int year)
 const string &Date::ToString() const
 {
 	Preferences::DateFormat dateFormat = Preferences::GetDateFormat();
+	const string &language = Translation::Language();
 
-	if(dateFormat != dateFormatInUse)
+	if(dateFormat != dateFormatInUse || language != languageInUse)
 	{
 		dateFormatInUse = dateFormat;
+		languageInUse = language;
 		str.clear();
 	}
 
 	// Because this is a somewhat "costly" operation, cache the result. The
-	// cached value is discarded if the date or date format is changed.
+	// cached value is discarded if the date, date format or language is changed.
 	if(date && str.empty())
 	{
 		int day = Day();
 		int month = Month();
 		int year = Year();
 
-		static const string MONTH[] = {
-				"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+		// Russian dates are numeric, so they do not depend on the C locale's
+		// English weekday and month names.
+		if(language == "ru")
+		{
+			if(dateFormat == Preferences::DateFormat::YMD)
+				str = to_string(year) + "-" + ZeroPad(month) + "-" + ZeroPad(day);
+			else if(dateFormat == Preferences::DateFormat::MDY)
+				str = ZeroPad(month) + "." + ZeroPad(day) + "." + to_string(year);
+			else
+				str = ZeroPad(day) + "." + ZeroPad(month) + "." + to_string(year);
+		}
+		else
+		{
+			static const string MONTH[] = {
+					"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 
-		const string &monthStr = MONTH[month - 1];
+			const string &monthStr = MONTH[month - 1];
 
-		if(dateFormat == Preferences::DateFormat::YMD)
-			str = to_string(year) + "-" + ZeroPad(month) + "-" + ZeroPad(day);
-		else if(dateFormat == Preferences::DateFormat::MDY)
-			str = Weekday() + " " + monthStr + " " + to_string(day) + ", " + to_string(year);
-		else if(dateFormat == Preferences::DateFormat::DMY)
-			str = Weekday() + ", " + to_string(day) + " " + monthStr + " " + to_string(year);
+			if(dateFormat == Preferences::DateFormat::YMD)
+				str = to_string(year) + "-" + ZeroPad(month) + "-" + ZeroPad(day);
+			else if(dateFormat == Preferences::DateFormat::MDY)
+				str = Weekday() + " " + monthStr + " " + to_string(day) + ", " + to_string(year);
+			else if(dateFormat == Preferences::DateFormat::DMY)
+				str = Weekday() + ", " + to_string(day) + " " + monthStr + " " + to_string(year);
+		}
 	}
 
 	return str;
@@ -86,6 +104,14 @@ string Date::LongString() const
 {
 	if(!date)
 		return string();
+
+	if(Translation::Language() == "ru")
+	{
+		static const string MONTH_RU[] = {
+			"января", "февраля", "марта", "апреля", "мая", "июня",
+			"июля", "августа", "сентября", "октября", "ноября", "декабря"};
+		return to_string(Day()) + " " + MONTH_RU[Month() - 1] + " " + to_string(Year()) + " года";
+	}
 
 	int day = Day();
 	string dayString = to_string(day);

@@ -32,6 +32,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "text/Font.h"
 #include "text/FontSet.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Gamerules.h"
 #include "Government.h"
@@ -778,15 +779,15 @@ void Engine::Step(bool isActive)
 	bool isJumping = flagship && (flagship->Commands().Has(Command::JUMP) || flagship->IsEnteringHyperspace());
 	if(object)
 	{
-		info.SetString("navigation mode", "Landed on:");
+		info.SetString("navigation mode", T("Landed on:"));
 		info.SetString("destination", object->DisplayName());
 	}
 	else if(flagship && flagship->GetTargetStellar() && !isJumping)
 	{
 		const StellarObject *object = flagship->GetTargetStellar();
-		string navigationMode = flagship->Commands().Has(Command::LAND) ? "Landing on:" :
-			object->GetPlanet() && object->GetPlanet()->CanLand(*flagship) ? "Can land on:" :
-			"Cannot land on:";
+		string navigationMode = flagship->Commands().Has(Command::LAND) ? T("Landing on:") :
+			object->GetPlanet() && object->GetPlanet()->CanLand(*flagship) ? T("Can land on:") :
+			T("Cannot land on:");
 		info.SetString("navigation mode", navigationMode);
 		const string &name = object->DisplayName();
 		info.SetString("destination", name);
@@ -800,16 +801,16 @@ void Engine::Step(bool isActive)
 	}
 	else if(flagship && flagship->GetTargetSystem())
 	{
-		info.SetString("navigation mode", "Hyperspace:");
+		info.SetString("navigation mode", T("Hyperspace:"));
 		if(player.CanView(*flagship->GetTargetSystem()))
 			info.SetString("destination", flagship->GetTargetSystem()->DisplayName());
 		else
-			info.SetString("destination", "unexplored system");
+			info.SetString("destination", T("unexplored system"));
 	}
 	else
 	{
-		info.SetString("navigation mode", "Navigation:");
-		info.SetString("destination", "no destination");
+		info.SetString("navigation mode", T("Navigation:"));
+		info.SetString("destination", T("no destination"));
 	}
 	// Use the radar that was just populated. (The draw tick-tock has not
 	// yet been toggled, but it will be at the end of this function.)
@@ -828,7 +829,7 @@ void Engine::Step(bool isActive)
 	if(!target)
 		targetSwizzle = nullptr;
 	if(!target && !targetAsteroid)
-		info.SetString("target name", "no target");
+		info.SetString("target name", T("no target"));
 	else if(!target)
 	{
 		info.SetSprite("target sprite",
@@ -859,10 +860,10 @@ void Engine::Step(bool isActive)
 		info.SetString("target name", target->GivenName());
 		info.SetString("target type", target->DisplayModelName());
 		if(!target->GetGovernment())
-			info.SetString("target government", "No Government");
+			info.SetString("target government", T("No Government"));
 		else
 			info.SetString("target government", target->GetGovernment()->DisplayName());
-		info.SetString("mission target", target->GetPersonality().IsTarget() ? "(mission target)" : "");
+		info.SetString("mission target", target->GetPersonality().IsTarget() ? T("(mission target)") : "");
 
 		// Only update the "active" state shown for the target if it is
 		// in the current system and targetable, or owned by the player.
@@ -1482,10 +1483,11 @@ void Engine::EnterSystem()
 	Audio::PlayMusic(system->MusicName());
 	GameData::SetHaze(system->Haze(), false);
 
-	Messages::Add({"Entering the " + system->DisplayName() + " system on "
-		+ today.ToString() + (system->IsInhabited(flagship) ?
-		"." : ". No inhabited planets detected."),
-		GameData::MessageCategories().Get("daily")});
+	string enterMessage = Format::Replace(T("Entering the <system> system on <date>."),
+		{{"system", system->DisplayName()}, {"date", today.ToString()}});
+	if(!system->IsInhabited(flagship))
+		enterMessage += " " + T("No inhabited planets detected.");
+	Messages::Add({enterMessage, GameData::MessageCategories().Get("daily")});
 
 	// Preload landscapes and determine if the player used a wormhole.
 	// (It is allowed for a wormhole's exit point to have no sprite.)
@@ -2790,7 +2792,7 @@ void Engine::DoCollection(Flotsam &flotsam)
 	if(!commodity.empty())
 	{
 		double amountInTons = amount * flotsam.UnitSize();
-		message = name + Format::CargoString(amountInTons, Format::LowerCase(commodity)) + ".";
+		message = name + Format::CargoString(amountInTons, Format::LowerCase(T(commodity))) + ".";
 	}
 
 	// Unless something went wrong while forming the message, display it.

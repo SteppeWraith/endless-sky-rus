@@ -27,6 +27,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "shader/LineShader.h"
 #include "shader/OutlineShader.h"
 #include "Panel.h"
+#include "text/Translation.h"
 #include "shader/PointerShader.h"
 #include "Rectangle.h"
 #include "shader/RingShader.h"
@@ -614,7 +615,9 @@ void Interface::TextElement::FinishLoadingColors()
 // Get text contents of this element.
 string Interface::TextElement::GetString(const Information &info) const
 {
-	return isDynamic ? info.GetString(str) : str;
+	// Dynamic strings are supplied by the panel and may already be localized;
+	// static labels and button captions come straight from the interface data.
+	return isDynamic ? info.GetString(str) : T(str);
 }
 
 

@@ -21,6 +21,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "text/Font.h"
 #include "text/FontSet.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Government.h"
 #include "Information.h"
@@ -55,18 +56,20 @@ HailPanel::HailPanel(PlayerInfo &player, const shared_ptr<Ship> &ship, function<
 
 	const Government *gov = ship->GetGovernment();
 	if(!ship->GivenName().empty())
-		header = gov->DisplayName() + " " + ship->Noun() + " \"" + ship->GivenName() + "\":";
+		header = Format::Replace(T("<government> <noun> \"<name>\":"),
+			{{"government", gov->DisplayName()}, {"noun", T(ship->Noun())}, {"name", ship->GivenName()}});
 	else
-		header = ship->DisplayModelName() + " (" + gov->DisplayName() + "):";
+		header = Format::Replace(T("<model> (<government>):"),
+			{{"model", ship->DisplayModelName()}, {"government", gov->DisplayName()}});
 	// Drones are always unpiloted, so they never respond to hails.
 	bool isMute = ship->GetPersonality().IsMute() || (ship->Attributes().Category() == "Drone");
 	hasLanguage = !isMute && (gov->Language().empty() || player.Conditions().Get("language: " + gov->Language()));
 	canAssistPlayer = !ship->CanBeCarried();
 
 	if(isMute)
-		SetMessage("(There is no response to your hail.)");
+		SetMessage(T("(There is no response to your hail.)"));
 	else if(!hasLanguage)
-		SetMessage("(An alien voice says something in a language you do not recognize.)");
+		SetMessage(T("(An alien voice says something in a language you do not recognize.)"));
 	else if(gov->IsEnemy())
 	{
 		// Enemy ships always show hostile messages.
@@ -85,7 +88,7 @@ HailPanel::HailPanel(PlayerInfo &player, const shared_ptr<Ship> &ship, function<
 	{
 		const Ship *flagship = player.Flagship();
 		if(flagship->NeedsFuel(false) || flagship->IsDisabled() || flagship->NeedsEnergy())
-			SetMessage("Sorry, we can't help you, because our ship is disabled.");
+			SetMessage(T("Sorry, we can't help you, because our ship is disabled."));
 	}
 	else
 	{
@@ -116,23 +119,26 @@ HailPanel::HailPanel(PlayerInfo &player, const shared_ptr<Ship> &ship, function<
 		}
 
 		if(ship->GetShipToAssist() == player.FlagshipPtr())
-			SetMessage("Hang on, we'll be there in a minute.");
+			SetMessage(T("Hang on, we'll be there in a minute."));
 		else if(canGiveFuel || canGiveEnergy || canRepair)
 		{
-			string helpOffer = "Looks like you've gotten yourself into a bit of trouble. "
-				"Would you like us to ";
+			string helpOffer;
 			if(canGiveFuel && canRepair)
-				helpOffer += "patch you up and give you some fuel?";
+				helpOffer = T("Looks like you've gotten yourself into a bit of trouble. "
+					"Would you like us to patch you up and give you some fuel?");
 			else if(canGiveFuel)
-				helpOffer += "give you some fuel?";
+				helpOffer = T("Looks like you've gotten yourself into a bit of trouble. "
+					"Would you like us to give you some fuel?");
 			else if(canRepair)
-				helpOffer += "patch you up?";
+				helpOffer = T("Looks like you've gotten yourself into a bit of trouble. "
+					"Would you like us to patch you up?");
 			else if(canGiveEnergy)
-				helpOffer += "recharge you?";
+				helpOffer = T("Looks like you've gotten yourself into a bit of trouble. "
+					"Would you like us to recharge you?");
 			SetMessage(helpOffer);
 		}
 		else if(playerNeedsHelp && !canAssistPlayer)
-			SetMessage("Sorry, my ship is too small to have the right equipment to assist you.");
+			SetMessage(T("Sorry, my ship is too small to have the right equipment to assist you."));
 	}
 
 	if(!message)
@@ -150,7 +156,8 @@ HailPanel::HailPanel(PlayerInfo &player, const StellarObject *object)
 
 	const Government *gov = planet ? planet->GetGovernment() : player.GetSystem()->GetGovernment();
 	if(planet)
-		header = gov->DisplayName() + " " + planet->Noun() + " \"" + planet->DisplayName() + "\":";
+		header = Format::Replace(T("<government> <noun> \"<name>\":"),
+			{{"government", gov->DisplayName()}, {"noun", T(planet->Noun())}, {"name", planet->DisplayName()}});
 	hasLanguage = (gov->Language().empty() || player.Conditions().Get("language: " + gov->Language()));
 
 	// If the player is hailing a planet, determine if a mission grants them clearance before checking
@@ -166,22 +173,23 @@ HailPanel::HailPanel(PlayerInfo &player, const StellarObject *object)
 			}
 
 	if(!hasLanguage)
-		SetMessage("(An alien voice says something in a language you do not recognize.)");
+		SetMessage(T("(An alien voice says something in a language you do not recognize.)"));
 	else if(planet && player.Flagship())
 	{
 		if(planet->CanLand())
-			SetMessage("You are cleared to land, " + player.Flagship()->GivenName() + ".");
+			SetMessage(Format::Replace(T("You are cleared to land, <name>."),
+				{{"name", player.Flagship()->GivenName()}}));
 		else
 		{
 			if(planet->CanBribe())
 				SetBribe(planet->GetBribeFraction());
 			if(bribe)
-				SetMessage("If you want to land here, it'll cost you "
-					+ Format::CreditString(bribe) + ".");
+				SetMessage(Format::Replace(T("If you want to land here, it'll cost you <amount>."),
+					{{"amount", Format::CreditString(bribe)}}));
 			else if(gov->IsEnemy())
-				SetMessage("You are not welcome here.");
+				SetMessage(T("You are not welcome here."));
 			else
-				SetMessage("I'm afraid we can't permit you to land here.");
+				SetMessage(T("I'm afraid we can't permit you to land here."));
 		}
 	}
 }
@@ -287,15 +295,16 @@ bool HailPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, boo
 			GameData::GetPolitics().DominatePlanet(planet, false);
 			// Set payment 0 to erase the tribute.
 			player.SetTribute(planet, 0);
-			SetMessage("Thank you for granting us our freedom!");
+			SetMessage(T("Thank you for granting us our freedom!"));
 		}
 		else if(!planet->IsDefending() && displayConfirmation && gov)
 		{
-			string message = "Demanding tribute may cause this planet to launch defense fleets to fight you. "
-				"After battling the fleets, you can demand tribute again for the planet to relent.\n";
+			string message = T("Demanding tribute may cause this planet to launch defense fleets to fight you. "
+				"After battling the fleets, you can demand tribute again for the planet to relent.\n");
 			if(isFriendly)
-				message += "This act may hurt your reputation severely with the " + gov->DisplayName() + " government. ";
-			message += "Do you want to proceed?";
+				message += Format::Replace(T("This act may hurt your reputation severely with the "
+					"<government> government. "), {{"government", gov->DisplayName()}});
+			message += T("Do you want to proceed?");
 			GetUI().Push(DialogPanel::CallFunctionIfOk([this]() { SetMessage(planet->DemandTribute(player)); },
 				message, false));
 		}
@@ -311,35 +320,35 @@ bool HailPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, boo
 		if(playerNeedsHelp)
 		{
 			if(ship->GetPersonality().IsSurveillance())
-				SetMessage("Sorry, I'm too busy to help you right now.");
+				SetMessage(T("Sorry, I'm too busy to help you right now."));
 			else if(canGiveFuel || canRepair || canGiveEnergy)
 			{
 				ship->SetShipToAssist(player.FlagshipPtr());
-				SetMessage("Hang on, we'll be there in a minute.");
+				SetMessage(T("Hang on, we'll be there in a minute."));
 			}
 			else if(player.Flagship()->NeedsFuel(false))
 			{
 				if(ship->FuelFraction())
-					SetMessage("Sorry, but if we give you fuel we won't have enough to make it to the next system.");
+					SetMessage(T("Sorry, but if we give you fuel we won't have enough to make it to the next system."));
 				else
-					SetMessage("Sorry, we don't have any fuel.");
+					SetMessage(T("Sorry, we don't have any fuel."));
 			}
 			else if(player.Flagship()->NeedsEnergy())
 			{
 				if(ship->EnergyFraction())
-					SetMessage("Sorry, but if we give you energy we won't have enough for our ship.");
+					SetMessage(T("Sorry, but if we give you energy we won't have enough for our ship."));
 				else
-					SetMessage("Sorry, we don't have any energy.");
+					SetMessage(T("Sorry, we don't have any energy."));
 			}
 			else // shouldn't happen
-				SetMessage("Sorry, we are unable to assist you.");
+				SetMessage(T("Sorry, we are unable to assist you."));
 		}
 		else
 		{
 			if(bribe)
-				SetMessage("Yeah, right. Don't push your luck.");
+				SetMessage(T("Yeah, right. Don't push your luck."));
 			else
-				SetMessage("You don't seem to be in need of repairs or fuel assistance.");
+				SetMessage(T("You don't seem to be in need of repairs or fuel assistance."));
 		}
 	}
 	else if((key == 'b' || key == 'o') && hasLanguage)
@@ -352,7 +361,7 @@ bool HailPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, boo
 			return true;
 
 		if(bribe > player.Accounts().Credits())
-			SetMessage("Sorry, but you don't have enough money to be worth my while.");
+			SetMessage(T("Sorry, but you don't have enough money to be worth my while."));
 		else if(bribe)
 		{
 			if(!ship || requestedToBribeShip)
@@ -367,24 +376,26 @@ bool HailPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, boo
 			{
 				if(!requestedToBribeShip)
 				{
-					SetMessage("If you want us to leave you alone, it'll cost you "
-						+ Format::CreditString(bribe) + ".");
+					SetMessage(Format::Replace(T("If you want us to leave you alone, it'll cost you <amount>."),
+						{{"amount", Format::CreditString(bribe)}}));
 					requestedToBribeShip = true;
 				}
 				else
 				{
 					bribed = ship->GetGovernment();
 					bribed->Bribe();
-					Messages::Add({"You bribed a " + bribed->DisplayName() + " ship "
-						+ Format::CreditString(bribe) + " to refrain from attacking you today.",
+					Messages::Add({Format::Replace(T("You bribed a <government> ship <amount> "
+						"to refrain from attacking you today."),
+						{{"government", bribed->DisplayName()}, {"amount", Format::CreditString(bribe)}}),
 						GameData::MessageCategories().Get("normal")});
 				}
 			}
 			else
 			{
 				planet->Bribe();
-				Messages::Add({"You bribed the authorities on " + planet->DisplayName() + " "
-					+ Format::CreditString(bribe) + " to permit you to land.",
+				Messages::Add({Format::Replace(T("You bribed the authorities on <planet> <amount> "
+					"to permit you to land."),
+					{{"planet", planet->DisplayName()}, {"amount", Format::CreditString(bribe)}}),
 					GameData::MessageCategories().Get("normal")});
 			}
 		}
@@ -430,6 +441,7 @@ void HailPanel::SetMessage(const string &text)
 	}
 	message->SetText(text);
 	if(!text.empty())
-		Messages::Add({"(Response to your hail) " + header + " " + text,
+		Messages::Add({Format::Replace(T("(Response to your hail) <header> <text>"),
+			{{"header", header}, {"text", text}}),
 			GameData::MessageCategories().Get("log only")});
 }

@@ -48,6 +48,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "ShipJumpNavigation.h"
 #include "StellarObject.h"
 #include "System.h"
+#include "text/Translation.h"
 #include "UI.h"
 #include "Weapon.h"
 #include "Wormhole.h"
@@ -270,7 +271,7 @@ namespace {
 					if(badlyDamaged)
 						message += " " + to_string(badlyDamaged) + " badly damaged "
 							+ (badlyDamaged == 1 ? "ship has" : "ships have") + " been forced to deploy.";
-					message += " Deployed ships will remain in combat until manually recalled.";
+					message += " " + T("Deployed ships will remain in combat until manually recalled.");
 				}
 				else if(badlyDamaged)
 					message += " " + to_string(badlyDamaged) + " badly damaged "

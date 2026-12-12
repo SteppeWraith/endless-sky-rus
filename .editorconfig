@@ -38,9 +38,14 @@ indent_size = 1
 indent_style = space
 indent_size = 2
 
-# Markdown
+# Markdown (project documentation is UTF-8)
 [*.md]
+charset = utf-8
 trim_trailing_whitespace = false
+
+# Localization assets (UTF-8 by design)
+[translations/**]
+charset = utf-8
 
 # Scripts
 [*.{sh,ps1}]

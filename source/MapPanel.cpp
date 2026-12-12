@@ -27,6 +27,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "text/Font.h"
 #include "text/FontSet.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "Galaxy.h"
 #include "GameData.h"
 #include "Government.h"
@@ -505,20 +506,26 @@ void MapPanel::DrawKey() const
 	Point pos = Screen::TopRight() + Point(-130., 310.);
 	Point headerOff(-5., -.5 * font.Height());
 	Point textOff(10., -.5 * font.Height());
+	// The legend is anchored to the right edge of the screen, so keep every
+	// entry inside the space between its ring swatch and that edge.
+	const Layout headerLayout(125);
+	const Layout keyLayout(115);
+	// The reputation swatches take 24 px before the text starts.
+	const Layout reputationLayout(keyLayout.width - 24);
 
 	static const string HEADER[] = {
-		"Trade prices:",
-		"Ships for sale:",
-		"Outfits for sale:",
-		"You have visited:",
+		T("Trade prices:"),
+		T("Ships for sale:"),
+		T("Outfits for sale:"),
+		T("You have visited:"),
 		"", // Special should never be active in this mode.
-		"Government:",
-		"System:",
-		"Danger level:",
+		T("Government:"),
+		T("System:"),
+		T("Danger level:"),
 		"" // Temporary blank tile for the starry map mode.
 	};
 	const string &header = HEADER[-min(0, max(-8, commodity))];
-	font.Draw(header, pos + headerOff, medium);
+	font.Draw({header, headerLayout}, pos + headerOff, medium);
 	pos.Y() += 20.;
 
 	if(commodity >= 0)
@@ -534,7 +541,7 @@ void MapPanel::DrawKey() const
 		{
 			RingShader::Draw(pos, OUTER, INNER, MapColor(i * (2. / 3.) - 1.));
 			int price = range.low + ((range.high - range.low) * i) / 3;
-			font.Draw(to_string(price), pos + textOff, dim);
+			font.Draw({to_string(price), keyLayout}, pos + textOff, dim);
 			pos.Y() += 20.;
 		}
 	}
@@ -542,28 +549,28 @@ void MapPanel::DrawKey() const
 	{
 		// Each system is colored by the number of outfits for sale.
 		static const string LABEL[2][4] = {
-			{"10+", "5", "1", "None"},
-			{"60+", "30", "1", "None"}};
+			{"10+", "5", "1", T("None")},
+			{"60+", "30", "1", T("None")}};
 		static const double VALUE[4] = {1., .5, 0., -1.};
 
 		for(int i = 0; i < 4; ++i)
 		{
 			RingShader::Draw(pos, OUTER, INNER, MapColor(VALUE[i]));
-			font.Draw(LABEL[commodity == SHOW_OUTFITTER][i], pos + textOff, dim);
+			font.Draw({LABEL[commodity == SHOW_OUTFITTER][i], keyLayout}, pos + textOff, dim);
 			pos.Y() += 20.;
 		}
 	}
 	else if(commodity == SHOW_VISITED)
 	{
 		static const string LABEL[3] = {
-			"All planets",
-			"Some",
-			"None"
+			T("All planets"),
+			T("Some"),
+			T("None")
 		};
 		for(int i = 0; i < 3; ++i)
 		{
 			RingShader::Draw(pos, OUTER, INNER, MapColor(1 - i));
-			font.Draw(LABEL[i], pos + textOff, dim);
+			font.Draw({LABEL[i], keyLayout}, pos + textOff, dim);
 			pos.Y() += 20.;
 		}
 	}
@@ -590,7 +597,7 @@ void MapPanel::DrawKey() const
 			if(foundIt != alreadyDisplayed.end())
 				continue;
 			RingShader::Draw(pos, OUTER, INNER, GovernmentColor(it.second));
-			font.Draw(displayName, pos + textOff, dim);
+			font.Draw({displayName, keyLayout}, pos + textOff, dim);
 			pos.Y() += 20.;
 			alreadyDisplayed.emplace_back(displayName, displayColor);
 			++drawn;
@@ -606,35 +613,35 @@ void MapPanel::DrawKey() const
 		RingShader::Draw(pos, OUTER, INNER, ReputationColor(1e-1, true, false));
 		RingShader::Draw(pos + Point(12., 0.), OUTER, INNER, ReputationColor(1e2, true, false));
 		RingShader::Draw(pos + Point(24., 0.), OUTER, INNER, ReputationColor(1e4, true, false));
-		font.Draw("Friendly", pos + textOff + Point(24., 0.), dim);
+		font.Draw({T("Friendly"), reputationLayout}, pos + textOff + Point(24., 0.), dim);
 		pos.Y() += 20.;
 
 		RingShader::Draw(pos, OUTER, INNER, ReputationColor(-1e-1, false, false));
 		RingShader::Draw(pos + Point(12., 0.), OUTER, INNER, ReputationColor(-1e2, false, false));
 		RingShader::Draw(pos + Point(24., 0.), OUTER, INNER, ReputationColor(-1e4, false, false));
-		font.Draw("Hostile", pos + textOff + Point(24., 0.), dim);
+		font.Draw({T("Hostile"), reputationLayout}, pos + textOff + Point(24., 0.), dim);
 		pos.Y() += 20.;
 
 		RingShader::Draw(pos, OUTER, INNER, ReputationColor(0., false, false));
-		font.Draw("Restricted", pos + textOff, dim);
+		font.Draw({T("Restricted"), keyLayout}, pos + textOff, dim);
 		pos.Y() += 20.;
 
 		RingShader::Draw(pos, OUTER, INNER, ReputationColor(0., false, true));
-		font.Draw("Dominated", pos + textOff, dim);
+		font.Draw({T("Dominated"), keyLayout}, pos + textOff, dim);
 		pos.Y() += 20.;
 	}
 	else if(commodity == SHOW_DANGER)
 	{
 		RingShader::Draw(pos, OUTER, INNER, DangerColor(numeric_limits<double>::quiet_NaN()));
-		font.Draw("None", pos + textOff, dim);
+		font.Draw({T("None"), keyLayout}, pos + textOff, dim);
 		pos.Y() += 20.;
 		// Each system is colored in accordance with its danger to the player,
 		// including threats from any "raid fleet" presence.
-		static const string labels[4] = {"Minimal", "Low", "Moderate", "High"};
+		static const string labels[4] = {T("Minimal"), T("Low"), T("Moderate"), T("High")};
 		for(int i = 0; i < 4; ++i)
 		{
 			RingShader::Draw(pos, OUTER, INNER, DangerColor(i / 3.));
-			font.Draw(labels[i], pos + textOff, dim);
+			font.Draw({labels[i], keyLayout}, pos + textOff, dim);
 			pos.Y() += 20.;
 		}
 	}
@@ -645,13 +652,13 @@ void MapPanel::DrawKey() const
 	if(commodity != SHOW_DANGER && commodity != SHOW_STARS)
 	{
 		RingShader::Draw(pos, OUTER, INNER, UninhabitedColor());
-		font.Draw("Uninhabited", pos + textOff, dim);
+		font.Draw({T("Uninhabited"), keyLayout}, pos + textOff, dim);
 		pos.Y() += 20.;
 	}
 	if(commodity != SHOW_STARS)
 	{
 		RingShader::Draw(pos, OUTER, INNER, UnexploredColor());
-		font.Draw("Unexplored", pos + textOff, dim);
+		font.Draw({T("Unexplored"), keyLayout}, pos + textOff, dim);
 	}
 }
 
@@ -692,18 +699,21 @@ void MapPanel::FinishDrawing(const string &buttonCondition)
 				if(player.Flagship())
 					--t.activeShips;
 				if(t.activeShips || t.parkedShips || !t.outfits.empty())
-					text = "You are here, with:\n";
+					text = T("You are here, with:\n");
 				else
-					text = "You are here.";
+					text = T("You are here.");
 			}
 			// If you have both active and parked escorts, call the active ones
 			// "active escorts." Otherwise, just call them "escorts."
 			if(t.activeShips && t.parkedShips)
-				text += to_string(t.activeShips) + (t.activeShips == 1 ? " active escort\n" : " active escorts\n");
+				text += Format::Replace(TN("<count> active escort\n", "<count> active escorts\n", t.activeShips),
+					{{"count", to_string(t.activeShips)}});
 			else if(t.activeShips)
-				text += to_string(t.activeShips) + (t.activeShips == 1 ? " escort" : " escorts");
+				text += Format::Replace(TN("<count> escort", "<count> escorts", t.activeShips),
+					{{"count", to_string(t.activeShips)}});
 			if(t.parkedShips)
-				text += to_string(t.parkedShips) + (t.parkedShips == 1 ? " parked escort" : " parked escorts");
+				text += Format::Replace(TN("<count> parked escort", "<count> parked escorts", t.parkedShips),
+					{{"count", to_string(t.parkedShips)}});
 			if(!t.outfits.empty())
 			{
 				if(t.activeShips || t.parkedShips)
@@ -713,11 +723,13 @@ void MapPanel::FinishDrawing(const string &buttonCondition)
 				for(const auto &it : t.outfits)
 					sum += it.second;
 
-				text += to_string(sum) + (sum == 1 ? " stored outfit" : " stored outfits");
+				text += Format::Replace(TN("<count> stored outfit", "<count> stored outfits", sum),
+					{{"count", to_string(sum)}});
 
 				if(HasMultipleLandablePlanets(*hoverSystem) || t.outfits.size() > 1)
 					for(const auto &it : t.outfits)
-						text += "\n - " + to_string(it.second) + " on " + it.first->DisplayName();
+						text += Format::Replace(T("\n - <count> on <planet>"),
+							{{"count", to_string(it.second)}, {"planet", it.first->DisplayName()}});
 			}
 
 			tooltip.SetText(text);
@@ -730,10 +742,10 @@ void MapPanel::FinishDrawing(const string &buttonCondition)
 	// can display travel plans.
 	if(!isSimplified && selectedSystem != &playerSystem && !distance.HasRoute(*selectedSystem))
 	{
-		static const string NO_SHIP = "You do not have a flagship to jump with!";
-		static const string NO_DRIVE = "You do not have a drive installed to be able to jump!";
-		static const string UNAVAILABLE = "You have no available route to this system.";
-		static const string UNKNOWN = "You have not yet mapped a route to this system.";
+		static const string NO_SHIP = T("You do not have a flagship to jump with!");
+		static const string NO_DRIVE = T("You do not have a drive installed to be able to jump!");
+		static const string UNAVAILABLE = T("You have no available route to this system.");
+		static const string UNKNOWN = T("You have not yet mapped a route to this system.");
 		const Ship *flagship = player.Flagship();
 		if(!flagship)
 			info.SetString("route error", NO_SHIP);
@@ -807,7 +819,7 @@ bool MapPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, bool
 	}
 	else if(key == 'f')
 	{
-		GetUI().Push(DialogPanel::RequestString(this, &MapPanel::Find, "Search for:", "", Truncate::NONE, true));
+		GetUI().Push(DialogPanel::RequestString(this, &MapPanel::Find, T("Search for:"), "", Truncate::NONE, true));
 		return true;
 	}
 	else if(key == SDLK_PLUS || key == SDLK_KP_PLUS || key == SDLK_EQUALS)
@@ -1485,9 +1497,9 @@ void MapPanel::DrawSelectedSystem()
 
 	string text;
 	if(!player.KnowsName(*selectedSystem, isSimplified))
-		text = "Selected system: unexplored system";
+		text = T("Selected system: unexplored system");
 	else
-		text = "Selected system: " + selectedSystem->DisplayName();
+		text = Format::Replace(T("Selected system: <name>"), {{"name", selectedSystem->DisplayName()}});
 
 	int jumps = 0;
 	const vector<const System *> &plan = player.TravelPlan();
@@ -1498,9 +1510,9 @@ void MapPanel::DrawSelectedSystem()
 		jumps = distance.Days(*selectedSystem);
 
 	if(jumps == 1)
-		text += " (1 jump away)";
+		text += T(" (1 jump away)");
 	else if(jumps > 0)
-		text += " (" + to_string(jumps) + " jumps away)";
+		text += Format::Replace(T(" (<count> jumps away)"), {{"count", to_string(jumps)}});
 
 	const Font &font = FontSet::Get(14);
 	Point pos(-175., Screen::Top() + .5 * (30. - font.Height()));

@@ -20,11 +20,43 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 // ... utility classes
 #include "../../../../source/DataNode.h"
+#include "../../../../source/text/Translation.h"
 
 // ... and any system includes needed for the test file.
+#include <initializer_list>
 #include <string>
 
 namespace { // test namespace
+
+// Build a UTF-8 string without putting non-ASCII bytes in this source file.
+std::string Encode(std::initializer_list<char32_t> codePoints)
+{
+	std::string result;
+	for(char32_t c : codePoints)
+	{
+		if(c < 0x80)
+			result += static_cast<char>(c);
+		else if(c < 0x800)
+		{
+			result += static_cast<char>(0xC0 | (c >> 6));
+			result += static_cast<char>(0x80 | (c & 0x3F));
+		}
+		else if(c < 0x10000)
+		{
+			result += static_cast<char>(0xE0 | (c >> 12));
+			result += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+			result += static_cast<char>(0x80 | (c & 0x3F));
+		}
+		else
+		{
+			result += static_cast<char>(0xF0 | (c >> 18));
+			result += static_cast<char>(0x80 | ((c >> 12) & 0x3F));
+			result += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+			result += static_cast<char>(0x80 | (c & 0x3F));
+		}
+	}
+	return result;
+}
 
 // #region mock data
 
@@ -151,6 +183,46 @@ TEST_CASE( "Format::Capitalize", "[Format][Capitalize]") {
 		CHECK( Format::Capitalize("plumbers' pipes") == "Plumbers' Pipes");
 		CHECK( Format::Capitalize("plumber's pipe") == "Plumber's Pipe");
 	}
+	SECTION( "Cyrillic words" ) {
+		// "privet" / "Privet" and "yozh" / "Yozh" in Russian.
+		const std::string lower = Encode({0x43F, 0x440, 0x438, 0x432, 0x435, 0x442});
+		const std::string upper = Encode({0x41F, 0x440, 0x438, 0x432, 0x435, 0x442});
+		CHECK( Format::Capitalize(lower) == upper );
+		CHECK( Format::Capitalize(Encode({0x451, 0x436})) == Encode({0x401, 0x436}) );
+	}
+}
+
+TEST_CASE( "Format::LowerCase handles UTF-8", "[Format][LowerCase][UTF8]") {
+	const std::string upper = Encode({0x41F, 0x420, 0x418, 0x412, 0x415, 0x422});
+	const std::string lower = Encode({0x43F, 0x440, 0x438, 0x432, 0x435, 0x442});
+	CHECK( Format::LowerCase(upper) == lower );
+	CHECK( Format::LowerCase(Encode({0x401, 0x436})) == Encode({0x451, 0x436}) );
+	CHECK( Format::LowerCase("MiXeD") == "mixed" );
+}
+
+TEST_CASE( "Format::Number follows Russian separators", "[Format][Number][UTF8]") {
+	Translation::Reset();
+	REQUIRE( Translation::LoadString("msgid \"\"\nmsgstr \"\"\n\"Language: ru\\n\"\n", "ru") );
+
+	const std::string thinGrouped = Encode({0x31, 0xA0, 0x32, 0x33, 0x34, 0x2C, 0x35});
+	const std::string grouped = Encode({0x31, 0xA0, 0x32, 0x33, 0x34, 0xA0, 0x35, 0x36, 0x37});
+	CHECK( Format::Number(1234.5) == thinGrouped );
+	CHECK( Format::Number(1234567) == grouped );
+	CHECK_THAT( Format::Parse(thinGrouped), Catch::Matchers::WithinAbs(1234.5, 0.0001) );
+	CHECK_THAT( Format::Parse(grouped), Catch::Matchers::WithinAbs(1234567., 0.0001) );
+
+	Translation::Reset();
+	CHECK( Format::Number(1000) == "1,000" );
+}
+
+TEST_CASE( "Format::Search is case-insensitive for UTF-8", "[Format][Search][UTF8]") {
+	const std::string upper = Encode({0x41F, 0x420, 0x418, 0x412, 0x415, 0x422});
+	const std::string lower = Encode({0x43F, 0x440, 0x438, 0x432, 0x435, 0x442});
+	CHECK( Format::Search(upper, lower) == 0 );
+	CHECK( Format::Search("abc " + upper, lower) == 4 );
+	CHECK( Format::Search(lower, upper) == 0 );
+	CHECK( Format::Search(lower, Encode({0x416, 0x443, 0x43A})) == -1 );
+	CHECK( Format::Search(upper, "") == 0 );
 }
 
 TEST_CASE( "Format::Number", "[Format][Number]") {
@@ -924,6 +996,27 @@ TEST_CASE( "Format::ExpandConditions", "[Format][ExpandConditions]") {
 		CHECK( Format::ExpandConditions("&[chicago@twelve thousand]", getter) == "twelve thousand" );
 		CHECK( Format::ExpandConditions("&[mla@twelve thousand]", getter) == "12,000" );
 		CHECK( Format::ExpandConditions("&[mla@credits test]", getter) == "negative 2.361 million" );
+	}
+}
+
+TEST_CASE( "Format::Replace", "[Format][Replace]") {
+	SECTION( "keys with angle brackets" ) {
+		CHECK( Format::Replace("<name> is here", {{"<name>", "Vega"}}) == "Vega is here" );
+	}
+	SECTION( "keys without angle brackets" ) {
+		CHECK( Format::Replace("cargo: <rating>", {{"rating", "peaceful"}}) == "cargo: peaceful" );
+		CHECK( Format::Replace("fleet: <rating>", {{"rating", "dangerous"}}) == "fleet: dangerous" );
+		CHECK( Format::Replace("<count> tons", {{"count", "12"}}) == "12 tons" );
+	}
+	SECTION( "repeated placeholders" ) {
+		CHECK( Format::Replace("<count> tons of <commodity>, <count> total",
+			{{"count", "5"}, {"commodity", "food"}}) == "5 tons of food, 5 total" );
+	}
+	SECTION( "unknown placeholders are preserved" ) {
+		CHECK( Format::Replace("<known> and <unknown>", {{"known", "yes"}}) == "yes and <unknown>" );
+	}
+	SECTION( "bracketed key wins over bare key" ) {
+		CHECK( Format::Replace("<name>", {{"name", "bare"}, {"<name>", "bracketed"}}) == "bracketed" );
 	}
 }
 

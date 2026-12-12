@@ -25,6 +25,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "text/Font.h"
 #include "text/FontSet.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Government.h"
 #include "Information.h"
@@ -96,12 +97,11 @@ BoardingPanel::BoardingPanel(PlayerInfo &player, const shared_ptr<Ship> &victim)
 	canCapture = victim->IsCapturable() || player.CaptureOverriden(victim);
 	// Some "ships" do not represent something the player could actually pilot.
 	if(!canCapture)
-		AddMessage("This is not a ship that you can capture.");
+		AddMessage(T("This is not a ship that you can capture."));
 	else if(player.FleetCost() + victim->FleetCost() > player.FleetCapacity())
 	{
 		canCapture = false;
-		AddMessage("You cannot capture this ship as doing so");
-		AddMessage("would put you over your fleet capacity.");
+		AddMessage(T("You cannot capture this ship, because doing so would put you over your fleet capacity."));
 	}
 	else
 	{
@@ -160,6 +160,8 @@ void BoardingPanel::Draw()
 	int tableWidth = plunderTableInner.Width();
 	int sizeColWidth = boarding->GetValue("plunder table: size column: width");
 	int iconOffset = boarding->GetValue("plunder table: icon offset");
+	// Leave the value column its own space and a small gap before it.
+	const Layout nameLayout(max(1, tableWidth - sizeColWidth - iconOffset - 5));
 
 	const Font &font = FontSet::Get(14);
 	// Y offset to center the text in a 20-pixel high row.
@@ -194,7 +196,7 @@ void BoardingPanel::Draw()
 
 		// Color the item based on whether you have space for it.
 		const Color &color = item.CanTake(*you) ? isSelected ? bright : medium : dim;
-		font.Draw(item.Name(), pos, color);
+		font.Draw({T(item.Name()), nameLayout}, pos, color);
 		font.Draw({item.Value(), {tableWidth - sizeColWidth - iconOffset, Alignment::RIGHT}}, pos, color);
 		font.Draw({item.Size(), {tableWidth - iconOffset, Alignment::RIGHT}}, pos, color);
 	}
@@ -284,13 +286,13 @@ bool BoardingPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command,
 		{
 			string message;
 			if(canTake == CanTakeResult::TARGET_YOURS)
-				message = "You cannot plunder your own ship.";
+				message = T("You cannot plunder your own ship.");
 			else if(canTake == CanTakeResult::NO_SELECTION)
-				message = "No item selected.";
+				message = T("No item selected.");
 			else if(canTake == CanTakeResult::NO_CARGO_SPACE)
-				message = "You do not have enough cargo space to take this item, and you cannot install it as ammo.";
+				message = T("You do not have enough cargo space to take this item, and you cannot install it as ammo.");
 			else
-				message = "You cannot plunder now.";
+				message = T("You cannot plunder now.");
 
 			GetUI().Push(DialogPanel::Info(message));
 			return true;
@@ -352,13 +354,13 @@ bool BoardingPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command,
 		{
 			victim->SelfDestruct();
 			GetUI().Pop(this);
-			GetUI().Push(DialogPanel::Info("The moment you blast through the airlock, a series of explosions "
-				"rocks the enemy ship. They appear to have set off their self-destruct sequence..."));
+			GetUI().Push(DialogPanel::Info(T("The moment you blast through the airlock, a series of explosions "
+				"rocks the enemy ship. They appear to have set off their self-destruct sequence...")));
 			return true;
 		}
 		isCapturing = true;
-		AddMessage("The airlock blasts open. Combat has begun!");
-		AddMessage("(It will end if you both choose to \"defend.\")");
+		AddMessage(T("The airlock blasts open. Combat has begun!"));
+		AddMessage(T("(It will end if you both choose to \"defend.\")"));
 	}
 	else if((key == 'a' || key == 'd' || key == 'D') && CanAttack())
 	{
@@ -380,7 +382,7 @@ bool BoardingPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command,
 		// If neither side attacks, combat ends.
 		if(!youAttack && !enemyAttacks)
 		{
-			AddMessage("You retreat to your ships. Combat ends.");
+			AddMessage(T("You retreat to your ships. Combat ends."));
 			isCapturing = false;
 		}
 		else
@@ -451,42 +453,42 @@ bool BoardingPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command,
 			// Report what happened and how many casualties each side suffered.
 			string message;
 			if(youAttack && enemyAttacks)
-				message = "You both attack. ";
+				message = T("You both attack.");
 			else if(youAttack)
-				message = "You attack. ";
+				message = T("You attack.");
 			else if(enemyAttacks)
-				message = "They attack. ";
+				message = T("They attack.");
 
 			if(yourCasualties && enemyCasualties)
-				message += "You lose " + to_string(yourCasualties)
-					+ " crew; they lose " + to_string(enemyCasualties) + ".";
+				message += " " + Format::Replace(T("You lose <your> crew; they lose <enemy> crew."),
+					{{"your", to_string(yourCasualties)}, {"enemy", to_string(enemyCasualties)}});
 			else if(yourCasualties)
-				message += "You lose " + to_string(yourCasualties) + " crew.";
+				message += " " + Format::Replace(T("You lose <your> crew."),
+					{{"your", to_string(yourCasualties)}});
 			else if(enemyCasualties)
-				message += "They lose " + to_string(enemyCasualties) + " crew.";
+				message += " " + Format::Replace(T("They lose <enemy> crew."),
+					{{"enemy", to_string(enemyCasualties)}});
 			AddMessage(message);
 
 			// Check if either ship has been captured.
 			if(!you->Crew())
 			{
-				AddMessage("You have been killed. Your ship is lost.");
+				AddMessage(T("You have been killed. Your ship is lost."));
 				you->WasCaptured(victim);
 				playerDied = true;
 				isCapturing = false;
 			}
 			else if(!victim->Crew())
 			{
-				AddMessage("You have succeeded in capturing this ship.");
+				AddMessage(T("You have succeeded in capturing this ship."));
 				victim->GetGovernment()->Offend(ShipEvent::CAPTURE, victim->CrewValue());
 				int crewTransferred = victim->WasCaptured(you);
 				if(crewTransferred > 0)
 				{
-					string transferMessage = Format::Number(crewTransferred) + " crew member";
-					if(crewTransferred == 1)
-						transferMessage += " has";
-					else
-						transferMessage += "s have";
-					transferMessage += " been transferred.";
+					string transferMessage = Format::Replace(
+						TN("<count> crew member has been transferred.",
+							"<count> crew members have been transferred.", crewTransferred),
+						{{"count", Format::Number(crewTransferred)}});
 					AddMessage(transferMessage);
 				}
 				// Warn the player if outfits exist that are widely illegal.
@@ -494,22 +496,23 @@ bool BoardingPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command,
 				for(const auto &it : victim->Outfits())
 					if(it.first->Get("illegal") > 0. || it.first->Get("atrocity") > 0.)
 					{
-						AddMessage("Found " + to_string(it.second) + " "
-							+ (it.second == 1 ? it.first->DisplayName() : it.first->PluralName())
-							+ "!");
+						AddMessage(Format::Replace(T("Found <count> <outfit>!"),
+							{{"count", to_string(it.second)},
+							{"outfit", it.second == 1 ? it.first->DisplayName() : it.first->PluralName()}}));
 						foundIllegal = true;
 					}
 				if(foundIllegal)
 				{
-					AddMessage("Illegal outfits can attract heavy penalties.");
-					AddMessage("You may wish to avoid law enforcement!");
+					AddMessage(T("Illegal outfits can attract heavy penalties."));
+					AddMessage(T("You may wish to avoid law enforcement!"));
 				}
 
 				if(!victim->JumpsRemaining() && you->CanRefuel(*victim))
 				{
 					double fuelTransferred = you->TransferFuel(victim->JumpFuelMissing(), &*victim);
 					if(fuelTransferred >= 1.)
-						AddMessage(Format::Number(fuelTransferred, 0) + " fuel has been transferred.");
+						AddMessage(Format::Replace(T("<amount> fuel has been transferred."),
+							{{"amount", Format::Number(fuelTransferred, 0)}}));
 				}
 				player.CaptureShip(victim);
 				for(const Ship::Bay &bay : victim->Bays())

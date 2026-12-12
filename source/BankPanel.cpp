@@ -28,6 +28,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Point.h"
 #include "Screen.h"
 #include "text/Table.h"
+#include "text/Translation.h"
 #include "text/Truncate.h"
 #include "UI.h"
 
@@ -36,8 +37,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 using namespace std;
 
 namespace {
-	// Column headings.
-	const string HEADING[6] = {"Type", "Principal", "Interest", "Term", "Payment", ""};
 	// X coordinates of the columns of the table.
 	const int COLUMN[5] = {20, 130, 210, 280, 330};
 	const int EXTRA_X = 410;
@@ -93,8 +92,11 @@ void BankPanel::Draw()
 
 	// Draw the heading of the table.
 	table.SetColor(selected);
-	for(const string &heading : HEADING)
-		table.Draw(heading);
+	table.Draw(T("Type"));
+	table.Draw(T("Principal"));
+	table.Draw(T("Interest"));
+	table.Draw(T("Term"));
+	table.Draw(T("Payment"));
 	table.DrawGap(5);
 
 	// Figure out the total payments and principal (other than salaries). This
@@ -144,7 +146,7 @@ void BankPanel::Draw()
 		bool isLastRow = (row == mortgageRows - 1);
 		if(isLastRow && mergedMortgages)
 		{
-			table.Draw("Other");
+			table.Draw(T("Other"));
 			table.Draw(Format::AbbreviatedNumber(otherPrincipal));
 			// Skip the interest and term, because this entry represents the
 			// combination of several different mortages.
@@ -164,7 +166,7 @@ void BankPanel::Draw()
 			otherPrincipal -= mortgage.Principal();
 			otherPayment -= mortgage.Payment();
 		}
-		table.Draw("[pay extra]");
+		table.Draw(T("[pay extra]"));
 		++row;
 
 		// Bail out if this was the last row we had space to draw.
@@ -178,12 +180,12 @@ void BankPanel::Draw()
 		// Include salaries in the total daily payment.
 		totalPayment += salaries;
 
-		table.Draw("Crew Salaries");
+		table.Draw(T("Crew Salaries"));
 		// Check whether the player owes back salaries.
 		if(crewSalariesOwed)
 		{
 			table.Draw(Format::AbbreviatedNumber(crewSalariesOwed));
-			table.Draw("(overdue)");
+			table.Draw(T("(overdue)"));
 			table.Advance(1);
 		}
 		else
@@ -196,11 +198,11 @@ void BankPanel::Draw()
 	{
 		totalPayment += b.maintenanceCosts;
 
-		table.Draw("Maintenance");
+		table.Draw(T("Maintenance"));
 		if(maintenanceDue)
 		{
 			table.Draw(Format::AbbreviatedNumber(maintenanceDue));
-			table.Draw("(overdue)");
+			table.Draw(T("(overdue)"));
 			table.Advance(1);
 		}
 		else
@@ -213,9 +215,10 @@ void BankPanel::Draw()
 		// Your daily income offsets expenses.
 		totalPayment -= salariesIncome + tributeIncome + b.assetsReturns;
 
-		static const string LABEL[] = {"", "Your Salary Income", "Your Tribute Income", "Your Salary and Tribute Income",
-			"Your Return on Assets Income", "Your Salary and Return on Assets Income",
-			"Your Tribute and Return on Assets Income", "Your Salary, Tribute, and Returns Income" };
+		static const string LABEL[] = {"", T("Your Salary Income"), T("Your Tribute Income"),
+			T("Your Salary and Tribute Income"), T("Your Return on Assets Income"),
+			T("Your Salary and Return on Assets Income"), T("Your Tribute and Return on Assets Income"),
+			T("Your Salary, Tribute, and Returns Income") };
 		const auto incomeLayout = Layout(310, Truncate::BACK);
 		table.DrawCustom({LABEL[(salariesIncome != 0) + 2 * (tributeIncome != 0) + 4 * (b.assetsReturns != 0)],
 			incomeLayout});
@@ -227,13 +230,14 @@ void BankPanel::Draw()
 
 	// Draw the total daily payment.
 	table.Advance(3);
-	table.Draw("total:", selected);
+	table.Draw(T("total:"), selected);
 	table.Draw(Format::AbbreviatedNumber(totalPayment), unselected);
 	table.Advance();
 
 	// Draw the credit score.
 	table.DrawAt(Point(0., FIRST_Y + 210.));
-	string credit = "Your credit score is " + to_string(player.Accounts().CreditScore()) + ".";
+	string credit = Format::Replace(T("Your credit score is <score>."),
+		{{"score", to_string(player.Accounts().CreditScore())}});
 	const auto scoreLayout = Layout(460, Truncate::MIDDLE);
 	table.DrawCustom({credit, scoreLayout});
 	table.Advance(5);
@@ -241,9 +245,10 @@ void BankPanel::Draw()
 	// Report whether the player qualifies for a new loan.
 	string amount;
 	if(!qualify)
-		amount = "You do not qualify for further loans at this time.";
+		amount = T("You do not qualify for further loans at this time.");
 	else
-		amount = "You qualify for a new loan of up to " + Format::CreditString(qualify) + ".";
+		amount = Format::Replace(T("You qualify for a new loan of up to <amount>."),
+			{{"amount", Format::CreditString(qualify)}});
 	if(qualify && selectedRow >= mortgageRows)
 		table.DrawHighlight(back);
 	const auto amountLayout = Layout(380, Truncate::MIDDLE);
@@ -251,7 +256,7 @@ void BankPanel::Draw()
 	if(qualify)
 	{
 		table.Advance(4);
-		table.Draw("[apply]", selected);
+		table.Draw(T("[apply]"), selected);
 	}
 
 	Information info;
@@ -281,14 +286,14 @@ bool BankPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, boo
 	else if(key == SDLK_RETURN && selectedRow < mortgageRows)
 	{
 		GetUI().Push(DialogPanel::RequestString(this, &BankPanel::PayExtra,
-			"Paying off part of this debt will reduce your daily payments and the "
-			"interest that it costs you. How many extra credits will you pay?"));
+			T("Paying off part of this debt will reduce your daily payments and the "
+			"interest that it costs you. How many extra credits will you pay?")));
 		DoHelp("bank advanced");
 	}
 	else if(key == SDLK_RETURN && qualify)
 	{
 		GetUI().Push(DialogPanel::RequestString(this, &BankPanel::NewMortgage,
-			"Borrow how many credits?"));
+			T("Borrow how many credits?")));
 		DoHelp("bank advanced");
 	}
 	else if(key == 'a')

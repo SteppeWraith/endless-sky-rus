@@ -48,6 +48,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "System.h"
 #include "TaskQueue.h"
 #include "TextArea.h"
+#include "text/Translation.h"
 #include "TradingPanel.h"
 #include "UI.h"
 
@@ -224,7 +225,8 @@ void PlanetPanel::Draw()
 		if(planet.HasNamedPort())
 		{
 			info.SetCondition("has port");
-			info.SetString("port name", port.DisplayName());
+			const string &portName = port.DisplayName();
+			info.SetString("port name", portName == "Space_port" ? T("Space_port") : portName);
 		}
 
 		if(hasShipyard)
@@ -419,17 +421,20 @@ void PlanetPanel::TakeOffIfReady()
 			shipNames.pop_back();
 			shipNames.pop_back();
 			GetUI().Push(DialogPanel::CallFunctionIfOk(this, &PlanetPanel::CheckWarningsAndTakeOff,
-				"Some of your ships in other systems are not able to fly:\n" + shipNames +
-				"\nDo you want to park those ships and depart?", Truncate::MIDDLE));
+				Format::Replace(T("Some of your ships in other systems are not able to fly:\n<names>\n"
+					"Do you want to park those ships and depart?"), {{"names", shipNames}}), Truncate::MIDDLE));
 			return;
 		}
 	}
 	if(player.FleetCost() > player.FleetCapacity())
 	{
 		bool shipCap = GameData::GetGamerules().GetFleetSizeLimitation() == Gamerules::FleetSizeLimitation::SHIP_CAP;
-		GetUI().Push(DialogPanel::Info("The escorts that you currently have active put you over your fleet capacity. "
-			"Park or sell your escorts to make room"s + (shipCap ? "." : ", or change your flagship to a ship with a "
-			"higher cost toward your limit, as your flagship does not count toward the fleet capacity.")));
+		GetUI().Push(DialogPanel::Info(shipCap
+			? T("The escorts that you currently have active put you over your fleet capacity. "
+				"Park or sell your escorts to make room.")
+			: T("The escorts that you currently have active put you over your fleet capacity. "
+				"Park or sell your escorts to make room, or change your flagship to a ship with a "
+				"higher cost toward your limit, as your flagship does not count toward the fleet capacity.")));
 		return;
 	}
 
@@ -499,8 +504,9 @@ void PlanetPanel::CheckWarningsAndTakeOff()
 			auto it = uniques.begin();
 			for(int i = 0; i < detailedSize; ++i)
 			{
-				out << "\n" + to_string(it->second) + " "
-					+ (it->second == 1 ? it->first->DisplayName() : it->first->PluralName());
+				out << Format::Replace(T("\n<count> <outfit>"),
+					{{"count", to_string(it->second)},
+					{"outfit", it->second == 1 ? it->first->DisplayName() : it->first->PluralName()}});
 				++it;
 			}
 			int otherUniquesCount = 0;
@@ -508,7 +514,8 @@ void PlanetPanel::CheckWarningsAndTakeOff()
 			{
 				for( ; it != uniques.end(); ++it)
 					otherUniquesCount += it->second;
-				out << "\nand " + to_string(otherUniquesCount) + " other unique outfits.";
+				out << Format::Replace(T("\nand <count> other unique outfits."),
+					{{"count", to_string(otherUniquesCount)}});
 			}
 			else
 				out << ".";
@@ -516,66 +523,67 @@ void PlanetPanel::CheckWarningsAndTakeOff()
 		if(missionCargoToSell > 0 || outfitsToSell > 0 || commoditiesToSell > 0)
 		{
 			if(hasCargoOverflow)
-				out << "Your fleet's cargo is overbooked.\n";
+				out << T("Your fleet's cargo is overbooked.\n");
 			else
 			{
-				out << "Some cargo could not be distributed to your escorts due to their individual cargo hold sizes. "
-					"(For example, two ships with 20 ton cargo holds can't carry three 12 ton outfits.)\n";
+				out << T("Some cargo could not be distributed to your escorts due to their individual cargo "
+					"hold sizes. (For example, two ships with 20 ton cargo holds can't carry three 12 ton "
+					"outfits.)\n");
 			}
 		}
-		out << "If you take off now, you will:";
+		out << T("If you take off now, you will:");
 
 		// Warn about missions that will fail on takeoff.
 		if(missionCargoToSell > 0 || overbooked > 0)
 		{
-			out << "\n- abort a mission due to not having enough ";
-
-			if(overbooked > 0)
-			{
-				out << "bunks available for " << overbooked;
-				out << (overbooked > 1 ? " of the passengers" : " passenger");
-				out << (missionCargoToSell > 0 ? " and not having enough " : ".");
-			}
-
-			if(missionCargoToSell > 0)
-				out << "cargo space to hold " << Format::CargoString(missionCargoToSell, "mission cargo.");
+			string passengers = Format::Replace(TN("<count> passenger", "<count> passengers", overbooked),
+				{{"count", to_string(overbooked)}});
+			string cargo = Format::CargoString(missionCargoToSell, T("mission cargo"));
+			if(overbooked > 0 && missionCargoToSell > 0)
+				out << Format::Replace(T("\n- abort a mission due to not having enough bunks available for "
+					"<passengers> and not having enough cargo space to hold <cargo>."),
+					{{"passengers", passengers}, {"cargo", cargo}});
+			else if(overbooked > 0)
+				out << Format::Replace(T("\n- abort a mission due to not having enough bunks available for "
+					"<passengers>."), {{"passengers", passengers}});
+			else
+				out << Format::Replace(T("\n- abort a mission due to not having enough cargo space to hold "
+					"<cargo>."), {{"cargo", cargo}});
 		}
 		// Warn about outfits that can't be carried.
 		if(outfitsToSell > 0)
 		{
-			out << "\n- ";
-			out << (hasOutfitter ? "store " : "sell ") << outfitsToSell << " outfit";
-			out << (outfitsToSell > 1 ? "s" : "");
-			out << " that none of your ships can hold.";
+			string outfits = Format::Replace(TN("<count> outfit", "<count> outfits", outfitsToSell),
+				{{"count", to_string(outfitsToSell)}});
+			out << Format::Replace(T("\n- <action> <outfits> that none of your ships can hold."),
+				{{"action", hasOutfitter ? T("store") : T("sell")}, {"outfits", outfits}});
 			if(!uniquesToSell.empty())
 			{
-				out << " Some of the outfits are unique:";
+				out << T(" Some of the outfits are unique:");
 				ListUniques(uniquesToSell);
 			}
 		}
 		// Warn about unique items you sold.
 		if(!leftUniques.empty())
 		{
-			out << "\n- not be able to re-purchase unique outfits you sold at the outfitter:";
+			out << T("\n- not be able to re-purchase unique outfits you sold at the outfitter:");
 			ListUniques(leftUniques);
 		}
 		// Warn about ships that won't travel with you.
 		if(nonJumpCount > 0)
 		{
-			out << "\n- launch with ";
-			if(nonJumpCount == 1)
-				out << "a ship";
-			else
-				out << nonJumpCount << " ships";
-			out << " that will not be able to leave the system.";
+			string ships = (nonJumpCount == 1) ? T("a ship")
+				: Format::Replace(T("<count> ships"), {{"count", to_string(nonJumpCount)}});
+			out << Format::Replace(T("\n- launch with <ships> that will not be able to leave the system."),
+				{{"ships", ships}});
 		}
 		// Warn about commodities you will have to sell.
 		if(commoditiesToSell > 0)
 		{
-			out << "\n- sell " << Format::CargoString(commoditiesToSell, "cargo");
-			out << " that you do not have space for.";
+			out << Format::Replace(T("\n- sell <cargo> that you do not have space for."),
+				{{"cargo", Format::CargoString(commoditiesToSell, T("cargo"))}});
 		}
-		out << "\nAre you sure you want to continue?";
+		out << T("\nAre you sure you want to continue?");
 		// Pool cargo together, so that the cargo number on the trading panel
 		// is still accurate while the popup is active.
 		player.PoolCargo();

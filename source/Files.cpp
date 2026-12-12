@@ -422,7 +422,9 @@ bool Files::IsValidCharacter(char32_t ch)
 	// Don't allow characters that can't be used in a file name.
 	static const string FORBIDDEN = "/\\?*:|\"<>";
 
-	return FORBIDDEN.find(ch) == FORBIDDEN.npos;
+	// Compare non-ASCII code points directly: narrowing them to char would make
+	// e.g. U+043A ('к') look like ':' and be rejected.
+	return ch > 0x7F || FORBIDDEN.find(static_cast<char>(ch)) == FORBIDDEN.npos;
 }
 
 

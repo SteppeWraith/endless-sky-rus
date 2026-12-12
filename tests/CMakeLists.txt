@@ -35,6 +35,7 @@ target_sources(EndlessSkyTests PRIVATE
 	unit/src/test_distance_calculation_settings.cpp
 	unit/src/test_esuuid.cpp
 	unit/src/test_exclusiveItem.cpp
+	unit/src/test_files.cpp
 	unit/src/test_firecommand.cpp
 	unit/src/test_formationPattern.cpp
 	unit/src/test_main.cpp
@@ -51,7 +52,9 @@ target_sources(EndlessSkyTests PRIVATE
 	unit/src/text/test_displaytext.cpp
 	unit/src/text/test_format.cpp
 	unit/src/text/test_layout.cpp
+	unit/src/text/test_translation.cpp
 	unit/src/text/test_truncate.cpp
+	unit/src/text/test_utf8.cpp
 )
 
 list(APPEND INTEGRATION_TESTS
@@ -80,6 +83,7 @@ list(APPEND INTEGRATION_TESTS
 )
 
 target_include_directories(EndlessSkyTests PRIVATE unit/include)
+target_compile_definitions(EndlessSkyTests PRIVATE ES_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(EndlessSkyTests PRIVATE Catch2::Catch2WithMain)
 target_link_libraries(EndlessSkyTests PRIVATE ExternalLibraries $<TARGET_OBJECTS:EndlessSkyLib>)
 

@@ -19,6 +19,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "CategoryList.h"
 #include "CoreStartData.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Information.h"
 #include "Outfit.h"
@@ -212,7 +213,7 @@ void MapOutfitterPanel::DrawItems()
 
 			string info;
 			if(outfit->Get("minable") > 0.)
-				info = "(Mined from asteroids)";
+				info = T("(Mined from asteroids)");
 			else if(outfit->Get("installable") < 0.)
 			{
 				double space = outfit->Mass();
@@ -223,11 +224,11 @@ void MapOutfitterPanel::DrawItems()
 				double space = -outfit->Get("outfit space");
 				info = Format::MassString(space);
 				if(space && -outfit->Get("weapon capacity") == space)
-					info += " of weapon space";
+					info = Format::Replace(T("<mass> of weapon space"), {{"mass", info}});
 				else if(space && -outfit->Get("engine capacity") == space)
-					info += " of engine space";
+					info = Format::Replace(T("<mass> of engine space"), {{"mass", info}});
 				else
-					info += " of outfit space";
+					info = Format::Replace(T("<mass> of outfit space"), {{"mass", info}});
 			}
 
 			bool isForSale = true;
@@ -265,8 +266,8 @@ void MapOutfitterPanel::DrawItems()
 				onlyShowSoldHere || storedInSystem == 0
 				? ""
 				: storedInSystem == 1
-				? "1 unit in storage"
-				: Format::Number(storedInSystem) + " units in storage";
+				? T("1 unit in storage")
+				: Format::Replace(T("<count> units in storage"), {{"count", Format::Number(storedInSystem)}});
 			Draw(corner, outfit->Thumbnail(), Swizzle::None(), isForSale, outfit == selected,
 				outfit->DisplayName(), "", price, info, storage_details);
 			list.push_back(outfit);

@@ -27,6 +27,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "text/Font.h"
 #include "text/FontSet.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "GamerulesPanel.h"
 #include "Information.h"
@@ -112,7 +113,7 @@ void LoadPanel::Draw()
 	else if(selectedPilot && selectedPilot->Files().empty())
 		selectedPilot->MomentOfDeath().PopulateInfo(info);
 	else
-		info.SetString("pilot", "No Pilot Loaded");
+		info.SetString("pilot", T("No Pilot Loaded"));
 
 	if(selectedPilot)
 	{
@@ -267,9 +268,9 @@ bool LoadPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, boo
 		sound = UI::UISound::NONE;
 		GetUI().Push(DialogPanel::RequestStringWithValidation(this, &LoadPanel::DeletePilot,
 			[this](const string &pilot) { return pilot == loadedInfo.Name(); },
-			"Are you sure you want to delete the selected pilot, \"" + loadedInfo.Name()
-				+ "\", and all their saved games?\n\n(This will permanently delete the pilot data.)\n"
-				+ "Confirm the name of the pilot you want to delete."));
+			Format::Replace(T("Are you sure you want to delete the selected pilot, \"<name>\", "
+				"and all their saved games?\n\n(This will permanently delete the pilot data.)\n"
+				"Confirm the name of the pilot you want to delete."), {{"name", loadedInfo.Name()}})));
 	}
 	else if(key == 'a' && !player.IsDead() && player.IsLoaded())
 	{
@@ -281,8 +282,8 @@ bool LoadPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, boo
 		nameToConfirm.clear();
 		filesystem::path lastSave = Files::Saves() / selectedPilot->Files().front().first;
 		GetUI().Push(DialogPanel::RequestStringWithCharFilter(this, &LoadPanel::SnapshotCallback,
-			[this](const string &input, char ch) { return LoadPanel::SnapshotNameFilter(input, ch); },
-			"Enter a name for this snapshot, or use the most recent save's date:",
+			[this](const string &input, char32_t ch) { return LoadPanel::SnapshotNameFilter(input, ch); },
+			T("Enter a name for this snapshot, or use the most recent save's date:"),
 			FileDate(lastSave)));
 	}
 	else if(key == 'R' && !selectedFile.empty() && !selectedPilot->IsLocked())
@@ -291,8 +292,8 @@ bool LoadPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, boo
 		string fileName = selectedFile.substr(selectedFile.rfind('/') + 1);
 		if(fileName != selectedPilot->Identifier() + ".txt")
 			GetUI().Push(DialogPanel::CallFunctionIfOk(this, &LoadPanel::DeleteSave,
-				"Are you sure you want to delete the selected saved game file, \""
-					+ selectedFile + "\"?"));
+				Format::Replace(T("Are you sure you want to delete the selected saved game file, \"<file>\"?"),
+					{{"file", selectedFile}})));
 	}
 	else if((key == 'l' || key == 'e') && selectedPilot && !selectedPilot->IsLocked())
 	{
@@ -300,8 +301,8 @@ bool LoadPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, boo
 			&& GameData::GetGamerules().RestrictedSaveLoading())
 		{
 			sound = UI::UISound::NONE;
-			GetUI().Push(DialogPanel::Info("The pilot you currently have loaded is playing with restricted save "
-				"loading. You cannot load another save unless you are landed."));
+			GetUI().Push(DialogPanel::Info(T("The pilot you currently have loaded is playing with restricted save "
+				"loading. You cannot load another save unless you are landed.")));
 		}
 		else if(selectedFile.substr(selectedFile.rfind('/') + 1) == selectedPilot->Identifier() + ".txt")
 			LoadCallback();
@@ -309,9 +310,9 @@ bool LoadPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, boo
 		{
 			sound = UI::UISound::NONE;
 			GetUI().Push(DialogPanel::CallFunctionIfOk(this, &LoadPanel::LoadCallback,
-				"If you load this snapshot, it will overwrite your current game. "
+				T("If you load this snapshot, it will overwrite your current game. "
 				"Any progress will be lost, unless you have saved other snapshots. "
-				"Are you sure you want to do that?"));
+				"Are you sure you want to do that?")));
 		}
 	}
 	else if(key == 'g' && selectedPilot && !selectedPilot->GetGamerules().LockGamerules())
@@ -554,7 +555,7 @@ optional<filesystem::path> LoadPanel::SnapshotPathBase() const
 
 
 
-bool LoadPanel::SnapshotNameFilter(const string &input, char ch)
+bool LoadPanel::SnapshotNameFilter(const string &input, char32_t ch)
 {
 	optional<filesystem::path> base = SnapshotPathBase();
 	if(!base.has_value())
@@ -582,8 +583,9 @@ void LoadPanel::SnapshotCallback(const string &name)
 	if(Files::Exists(to) && suffix != nameToConfirm)
 	{
 		nameToConfirm = suffix;
-		GetUI().Push(DialogPanel::RequestString(this, &LoadPanel::SnapshotCallback, "Warning: \"" + suffix
-			+ "\" is being used for an existing snapshot.\nOverwrite it?", suffix));
+		GetUI().Push(DialogPanel::RequestString(this, &LoadPanel::SnapshotCallback,
+			Format::Replace(T("Warning: \"<name>\" is being used for an existing snapshot.\nOverwrite it?"),
+				{{"name", suffix}}), suffix));
 	}
 	else
 		WriteSnapshot(from, to);
@@ -602,7 +604,8 @@ void LoadPanel::WriteSnapshot(const filesystem::path &sourceFile, const filesyst
 		loadedInfo.Load(Files::Saves() / selectedFile);
 	}
 	else
-		GetUI().Push(DialogPanel::Info("Error: unable to create the file \"" + snapshotName.string() + "\"."));
+		GetUI().Push(DialogPanel::Info(Format::Replace(
+			T("Error: unable to create the file \"<file>\"."), {{"file", snapshotName.string()}})));
 }
 
 
@@ -653,7 +656,7 @@ void LoadPanel::DeleteSave()
 	filesystem::path path = Files::Saves() / selectedFile;
 	Files::Delete(path);
 	if(Files::Exists(path))
-		GetUI().Push(DialogPanel::Info("Deleting snapshot file failed."));
+		GetUI().Push(DialogPanel::Info(T("Deleting snapshot file failed.")));
 
 	selectedFile.clear();
 	UpdateLists();

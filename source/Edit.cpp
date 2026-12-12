@@ -19,6 +19,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "shader/FillShader.h"
 #include "text/Font.h"
 #include "text/FontSet.h"
+#include "text/Utf8.h"
 #include "GameData.h"
 #include "Rectangle.h"
 #include "Screen.h"
@@ -32,6 +33,35 @@ using namespace std;
 
 namespace {
 	constexpr size_t INVALID_POS = -1;
+
+	// Start of the code point immediately before pos.
+	size_t PreviousCodePoint(const string &str, size_t pos)
+	{
+		if(pos == 0 || str.empty())
+			return 0;
+		if(pos > str.size())
+			pos = str.size();
+		return Utf8::CodePointStart(str, pos - 1);
+	}
+
+
+	// Start of the code point immediately after pos.
+	size_t NextCodePoint(const string &str, size_t pos)
+	{
+		if(pos >= str.size())
+			return str.size();
+		const size_t next = Utf8::NextCodePoint(str, pos);
+		return next == string::npos ? str.size() : next;
+	}
+
+
+	// Clamp a byte offset to the start of the code point it points into.
+	size_t CodePointAtOrBefore(const string &str, size_t pos)
+	{
+		if(pos >= str.size())
+			return str.size();
+		return Utf8::CodePointStart(str, pos);
+	}
 }
 
 
@@ -202,34 +232,35 @@ bool Edit::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, bool isN
 		break;
 	case SDLK_LEFT:
 		if(caretPos > 0)
-			MoveCaret(caretPos - 1);
+			MoveCaret(PreviousCodePoint(Text(), caretPos));
 		break;
 	case SDLK_RIGHT:
 		if(caretPos < Text().size())
-			MoveCaret(caretPos + 1);
+			MoveCaret(NextCodePoint(Text(), caretPos));
 		break;
 	case SDLK_BACKSPACE:
 		if(highlightPos != INVALID_POS)
 		{
-			int left = highlightPos;
-			int right = caretPos;
-			if(left > right)
-				swap(left, right);
+			size_t left = min(highlightPos, caretPos);
+			size_t right = max(highlightPos, caretPos);
+			left = CodePointAtOrBefore(Text(), left);
+			right = CodePointAtOrBefore(Text(), right);
 			UpdateText(Text().substr(0, left) + Text().substr(right), left);
 			highlightPos = INVALID_POS;
 		}
 		else if(caretPos > 0)
 		{
-			UpdateText(Text().substr(0, caretPos - 1) + Text().substr(caretPos), caretPos - 1);
+			const size_t previous = PreviousCodePoint(Text(), caretPos);
+			UpdateText(Text().substr(0, previous) + Text().substr(caretPos), previous);
 		}
 		break;
 	case SDLK_DELETE:
 		if(highlightPos != INVALID_POS)
 		{
-			int left = highlightPos;
-			int right = caretPos;
-			if(left > right)
-				swap(left, right);
+			size_t left = min(highlightPos, caretPos);
+			size_t right = max(highlightPos, caretPos);
+			left = CodePointAtOrBefore(Text(), left);
+			right = CodePointAtOrBefore(Text(), right);
 			if(shift)
 			{
 				// shift-del, treat as cut
@@ -240,7 +271,8 @@ bool Edit::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, bool isN
 		}
 		else if(caretPos < Text().size())
 		{
-			UpdateText(Text().substr(0, caretPos) + Text().substr(caretPos + 1), caretPos);
+			const size_t next = NextCodePoint(Text(), caretPos);
+			UpdateText(Text().substr(0, caretPos) + Text().substr(next), caretPos);
 		}
 		break;
 	case SDLK_c:
@@ -331,10 +363,12 @@ bool Edit::Click(int x, int y, MouseButton button, int clicks)
 
 	const string &s = Text();
 	size_t newPos = 0;
-	for( ; newPos < s.size(); ++newPos)
+	while(newPos < s.size())
 	{
-		if(AlignedOffset(newPos + 1).X() > x)
+		const size_t next = NextCodePoint(s, newPos);
+		if(AlignedOffset(next).X() > x)
 			break;
+		newPos = next;
 	}
 
 	MoveCaret(newPos);
@@ -355,10 +389,12 @@ bool Edit::Drag(double dx, double dy)
 
 		const string &s = Text();
 		size_t newPos = 0;
-		for( ; newPos < s.size(); ++newPos)
+		while(newPos < s.size())
 		{
-			if(AlignedOffset(newPos + 1).X() > dragPos.X())
+			const size_t next = NextCodePoint(s, newPos);
+			if(AlignedOffset(next).X() > dragPos.X())
 				break;
+			newPos = next;
 		}
 
 		UpdateHighlightRect(newPos, highlightPos);
@@ -413,10 +449,10 @@ bool Edit::TextInput(const string &s)
 	size_t newPos;
 	if(highlightPos != INVALID_POS)
 	{
-		int left = highlightPos;
-		int right = caretPos;
-		if(left > right)
-			swap(left, right);
+		size_t left = min(highlightPos, caretPos);
+		size_t right = max(highlightPos, caretPos);
+		left = CodePointAtOrBefore(Text(), left);
+		right = CodePointAtOrBefore(Text(), right);
 
 		newText = Text().substr(0, left) + s + Text().substr(right);
 		newPos = left + s.size();
@@ -442,9 +478,11 @@ bool Edit::TextInput(const string &s)
 
 void Edit::MoveCaret(size_t pos)
 {
-	assert(pos <= Text().size());
-	if(pos > Text().size())
-		pos = Text().size();
+	const size_t size = Text().size();
+	assert(pos <= size);
+	if(pos > size)
+		pos = size;
+	pos = CodePointAtOrBefore(Text(), pos);
 
 	auto mod = SDL_GetModState();
 	bool shift = (mod & KMOD_SHIFT) != 0;
@@ -463,6 +501,10 @@ void Edit::MoveCaret(size_t pos)
 
 void Edit::UpdateCaret(size_t pos)
 {
+	const size_t size = Text().size();
+	if(pos > size)
+		pos = size;
+	pos = CodePointAtOrBefore(Text(), pos);
 	caret.SetX(AlignedOffset(pos).X());
 	caretPos = pos;
 }
@@ -477,8 +519,9 @@ void Edit::UpdateText(const string &text, size_t caretPos)
 		if(changedCallback(mutableText))
 		{
 			// The callback accepted the change, but may have modified it.
-			if(caretPos > text.size())
-				caretPos = text.size();
+			if(caretPos > mutableText.size())
+				caretPos = mutableText.size();
+			caretPos = CodePointAtOrBefore(mutableText, caretPos);
 		}
 		else
 		{
@@ -504,10 +547,10 @@ void Edit::Cut()
 	}
 	else
 	{
-		int left = highlightPos;
-		int right = caretPos;
-		if(left > right)
-			swap(left, right);
+		size_t left = min(highlightPos, caretPos);
+		size_t right = max(highlightPos, caretPos);
+		left = CodePointAtOrBefore(Text(), left);
+		right = CodePointAtOrBefore(Text(), right);
 		SDL_SetClipboardText(Text().substr(left, right - left).c_str());
 		UpdateText(Text().substr(0, left) + Text().substr(right), left);
 	}
@@ -522,10 +565,10 @@ void Edit::Copy() const
 		SDL_SetClipboardText(Text().c_str());
 	else
 	{
-		int left = highlightPos;
-		int right = caretPos;
-		if(left > right)
-			swap(left, right);
+		size_t left = min(highlightPos, caretPos);
+		size_t right = max(highlightPos, caretPos);
+		left = CodePointAtOrBefore(Text(), left);
+		right = CodePointAtOrBefore(Text(), right);
 		SDL_SetClipboardText(Text().substr(left, right - left).c_str());
 	}
 }
@@ -546,10 +589,10 @@ void Edit::Paste()
 	else
 	{
 		// replace highlighted text
-		int left = highlightPos;
-		int right = caretPos;
-		if(left > right)
-			swap(left, right);
+		size_t left = min(highlightPos, caretPos);
+		size_t right = max(highlightPos, caretPos);
+		left = CodePointAtOrBefore(Text(), left);
+		right = CodePointAtOrBefore(Text(), right);
 		UpdateText(
 			Text().substr(0, left) + text.get() + Text().substr(right),
 			left + strlen(text.get())
@@ -588,6 +631,7 @@ Point Edit::AlignedOffset(size_t offset)
 {
 	const Font &font = FontSet::Get(fontSize);
 	const string &s = Text();
+	offset = CodePointAtOrBefore(s, offset);
 	Point ret{};
 	switch(alignment)
 	{

@@ -30,6 +30,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Ship.h"
 #include "ShipEvent.h"
 #include "System.h"
+#include "text/Translation.h"
 #include "UI.h"
 
 #include <algorithm>
@@ -502,7 +503,7 @@ bool NPC::Do(const ShipEvent &event, PlayerInfo &player, UI &ui, const Mission *
 
 	// Check if the success status has changed. If so, display a message.
 	if(isVisible && !alreadyFailed && HasFailed())
-		Messages::Add({"Mission failed" + (caller ? ": \"" + caller->DisplayName() + "\"" : "") + ".",
+		Messages::Add({T("Mission failed") + (caller ? ": \"" + caller->DisplayName() + "\"" : "") + ".",
 			GameData::MessageCategories().Get("high")});
 	else if(!alreadySucceeded && HasSucceeded(player.GetSystem(), false))
 	{

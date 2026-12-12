@@ -31,6 +31,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Interface.h"
 #include "ItemInfoDisplay.h"
 #include "text/Layout.h"
+#include "text/Translation.h"
 #include "PlayerInfo.h"
 #include "Point.h"
 #include "Preferences.h"
@@ -145,7 +146,7 @@ bool MapSalesPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command,
 		ScrollTo(selected);
 	}
 	else if(key == 'f')
-		GetUI().Push(DialogPanel::RequestString(this, &MapSalesPanel::DoFind, "Search for:"));
+		GetUI().Push(DialogPanel::RequestString(this, &MapSalesPanel::DoFind, T("Search for:")));
 	else
 		return MapPanel::KeyDown(key, mod, command, isNewPress);
 
@@ -358,7 +359,8 @@ bool MapSalesPanel::DrawHeader(Point &corner, const string &category)
 
 	const Color &textColor = *GameData::Colors().Get(hide ? "medium" : "bright");
 	const Font &bigFont = FontSet::Get(18);
-	bigFont.Draw(category, corner + Point(30., 15.), textColor);
+	const Layout headerLayout(WIDTH - 35);
+	bigFont.Draw({category, headerLayout}, corner + Point(30., 15.), textColor);
 	AddZone(Rectangle::FromCorner(corner, Point(WIDTH, 40.)), [this, category](){ ClickCategory(category); });
 	corner.Y() += 40.;
 

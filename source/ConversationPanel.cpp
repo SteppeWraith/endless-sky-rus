@@ -29,6 +29,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "text/Font.h"
 #include "text/FontSet.h"
 #include "text/Format.h"
+#include "text/Translation.h"
+#include "text/Utf8.h"
 #include "GameData.h"
 #include "Government.h"
 #include "MapDetailPanel.h"
@@ -36,7 +38,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Point.h"
 #include "Preferences.h"
 #include "Screen.h"
-#include "shift.h"
 #include "Ship.h"
 #include "image/Sprite.h"
 #include "image/SpriteLoadManager.h"
@@ -55,6 +56,26 @@ namespace {
 	const int WIDTH = 540;
 	// Margin on either side of the text.
 	const int MARGIN = 20;
+
+	void StartTextInput()
+	{
+#ifdef ES_USE_SDL3
+		SDL_StartTextInput(SDL_GetKeyboardFocus());
+#else
+		SDL_StartTextInput();
+#endif
+	}
+
+
+
+	void StopTextInput()
+	{
+#ifdef ES_USE_SDL3
+		SDL_StopTextInput(SDL_GetKeyboardFocus());
+#else
+		SDL_StopTextInput();
+#endif
+	}
 }
 
 
@@ -100,6 +121,7 @@ ConversationPanel::ConversationPanel(PlayerInfo &player, const Conversation &con
 
 ConversationPanel::~ConversationPanel()
 {
+	SetTextInputEnabled(false);
 	Audio::Resume();
 }
 
@@ -165,11 +187,10 @@ void ConversationPanel::Draw()
 	if(node < 0)
 	{
 		// The conversation has already ended. Draw a "done" button.
-		static const string done = "[done]";
-		int width = font.Width(done);
+		int width = font.Width(T("[done]"));
 		int height = font.Height();
 		Point off(Screen::Left() + MARGIN + WIDTH - width, point.Y());
-		font.Draw(done, off, bright);
+		font.Draw(T("[done]"), off, bright);
 
 		// Handle clicks on this button.
 		AddZone(Rectangle::FromCorner(off, Point(width, height)), [this](){ this->Exit(); });
@@ -201,18 +222,18 @@ void ConversationPanel::Draw()
 			FillShader::Fill(center, Point(1., 16.), dim);
 		}
 
-		font.Draw("First name:", point + Point(40, 0), dim);
+		const Layout nameLabelLayout(75);
+		font.Draw({T("First name:"), nameLabelLayout}, point + Point(40, 0), dim);
 		font.Draw({firstName, layout}, point + Point(120, 0), choice ? gray : bright);
 
-		font.Draw("Last name:", point + Point(270, 0), dim);
+		font.Draw({T("Last name:"), nameLabelLayout}, point + Point(270, 0), dim);
 		font.Draw({lastName, layout}, point + Point(350, 0), choice ? bright : gray);
 
 		// Draw the OK button, and remember its location.
-		static const string ok = "[ok]";
-		int width = font.Width(ok);
+		int width = font.Width(T("[ok]"));
 		int height = font.Height();
 		Point off(Screen::Left() + MARGIN + WIDTH - width, point.Y());
-		font.Draw(ok, off, bright);
+		font.Draw(T("[ok]"), off, bright);
 
 		// Handle clicks on this button.
 		AddZone(Rectangle::FromCorner(off, Point(width, height)), SDLK_RETURN);
@@ -301,20 +322,8 @@ bool ConversationPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &comm
 		{
 			// Input handled by Clipboard.
 		}
-		else if(key >= ' ' && key <= '~')
-		{
-			// Apply the shift or caps lock key.
-			char c = ((mod & KMOD_SHIFT) ? SHIFT[key] : key);
-			// Caps lock should shift letters, but not any other keys.
-			if((mod & KMOD_CAPS) && c >= 'a' && c <= 'z')
-				c += 'A' - 'a';
-			if(NameCharFilter(c) && (name.size() + otherName.size()) < maxSaveLength)
-				name += c;
-			else
-				flickerTime = 18;
-		}
 		else if((key == SDLK_DELETE || key == SDLK_BACKSPACE) && !name.empty())
-			name.erase(name.size() - 1);
+			name.erase(Utf8::CodePointStart(name, name.size() - 1));
 		else if(key == '\t' || ((key == SDLK_RETURN || key == SDLK_KP_ENTER) && otherName.empty()))
 			choice = !choice;
 		else if((key == SDLK_RETURN || key == SDLK_KP_ENTER) && (firstName.empty() || lastName.empty()))
@@ -322,7 +331,8 @@ bool ConversationPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &comm
 		else if((key == SDLK_RETURN || key == SDLK_KP_ENTER) && !firstName.empty() && !lastName.empty())
 		{
 			// Display the name the player entered.
-			string name = "\t\tName: " + firstName + " " + lastName + ".\n";
+			string name = Format::Replace(T("\t\tName: <name>.\n"),
+				{{"name", firstName + " " + lastName}});
 			text.emplace_back(name);
 
 			player.SetName(firstName, lastName);
@@ -369,6 +379,56 @@ bool ConversationPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &comm
 
 	UI::PlaySound(sound);
 	return true;
+}
+
+
+
+bool ConversationPanel::TextInput(const string &text)
+{
+	if(node < 0 || !choices.empty())
+		return false;
+
+	// Right now we're asking the player to enter their name.
+	string &name = (choice ? lastName : firstName);
+	string &otherName = (choice ? firstName : lastName);
+	size_t maxSaveLength = Files::MaxFilenameLength(Files::Saves());
+	auto NameCharFilter = [](char32_t ch) -> bool { return Files::IsValidCharacter(ch) && ch != '~'; };
+
+	bool isValid = true;
+	for(size_t pos = 0; pos < text.size();)
+	{
+		size_t next = Utf8::NextCodePoint(text, pos);
+		if(next == string::npos)
+			next = text.size();
+
+		size_t decodePos = pos;
+		const char32_t c = Utf8::DecodeCodePoint(text, decodePos);
+		const size_t charSize = next - pos;
+		if(NameCharFilter(c) && name.size() + otherName.size() + charSize <= maxSaveLength)
+			name.append(text, pos, charSize);
+		else
+			isValid = false;
+
+		pos = next;
+	}
+	if(!isValid)
+		flickerTime = 18;
+
+	return true;
+}
+
+
+
+void ConversationPanel::SetTextInputEnabled(bool enabled)
+{
+	if(enabled == textInputEnabled)
+		return;
+
+	textInputEnabled = enabled;
+	if(enabled)
+		StartTextInput();
+	else
+		StopTextInput();
 }
 
 
@@ -483,6 +543,8 @@ void ConversationPanel::Goto(int index, int selectedChoice)
 		node = Endpoint::DECLINE;
 	}
 	this->choice = 0;
+	// Text input is only needed while the player is entering their name.
+	SetTextInputEnabled(node >= 0 && choices.empty());
 }
 
 

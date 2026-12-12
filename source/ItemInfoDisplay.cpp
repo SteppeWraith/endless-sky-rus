@@ -123,21 +123,13 @@ void ItemInfoDisplay::UpdateDescription(const string &text, const vector<string>
 		description.Wrap(text);
 	else
 	{
-		static const string NOUN[2] = {"outfit", "ship"};
-		string fullText = text + "\tTo purchase this " + NOUN[isShip] + " you must have ";
-		fullText += Format::List<vector, string>(licenses,
-			[](const string &name)
-			{
-				bool isVoweled = false;
-				for(const char &c : "aeiou")
-					if(name.starts_with(c) || name.starts_with(toupper(c)))
-					{
-						isVoweled = true;
-						break;
-					}
-				return (isVoweled ? "an " : "a ") + name + " License";
-			});
-		fullText += ".\n";
+		static const char *TYPE[2] = {"outfit", "ship"};
+		const string licenseList = Format::List<vector, string>(licenses,
+			[](const string &name) { return T(name); });
+		string fullText = text + "\t" + Format::Replace(
+			T("To purchase this <type> you must have <licenses>."),
+			{{"type", T(TYPE[isShip])}, {"licenses", licenseList}});
+		fullText += "\n";
 		description.Wrap(fullText);
 	}
 
@@ -173,9 +165,10 @@ Point ItemInfoDisplay::Draw(Point point, const vector<string> &labels, const vec
 			continue;
 		}
 
+		// Keep the source label for the tooltip lookup, but draw the translation.
 		CheckHover(table, labels[i]);
-		table.Draw(labels[i], values[i].empty() ? valueColor : labelColor);
-		table.Draw(values[i], valueColor);
+		table.DrawTruncatedPair(T(labels[i]), values[i].empty() ? valueColor : labelColor,
+			values[i], valueColor, Truncate::BACK, false);
 	}
 	return table.GetPoint();
 }

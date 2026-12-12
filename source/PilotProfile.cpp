@@ -22,6 +22,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Files.h"
 #include "GameData.h"
 #include "PlayerInfo.h"
+#include "text/Translation.h"
 #include "UI.h"
 
 #include <cassert>
@@ -184,7 +185,7 @@ void PilotProfile::DeleteProfile(const std::shared_ptr<PilotProfile> &pilot, UI 
 			pilots.erase(it);
 	}
 	else if(failed && ui)
-		ui->Push(DialogPanel::Info("Deleting pilot files failed."));
+		ui->Push(DialogPanel::Info(T("Deleting pilot files failed.")));
 }
 
 

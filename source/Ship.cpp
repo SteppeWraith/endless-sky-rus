@@ -47,6 +47,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "StellarObject.h"
 #include "Swizzle.h"
 #include "System.h"
+#include "text/Translation.h"
 #include "Visual.h"
 #include "Weapon.h"
 #include "Wormhole.h"
@@ -2647,7 +2648,7 @@ int Ship::Scan(const PlayerInfo &player)
 				tag = gov + " " + target->Noun() + " \"" + target->GivenName() + "\": ";
 			else
 				tag = target->DisplayModelName() + " (" + gov + "): ";
-			Messages::Add({tag + "Please refrain from scanning us or we will be forced to take action.",
+			Messages::Add({tag + T("Please refrain from scanning us or we will be forced to take action."),
 				GameData::MessageCategories().Get("high")});
 		}
 	}

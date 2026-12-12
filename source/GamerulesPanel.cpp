@@ -34,6 +34,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "shader/SpriteShader.h"
 #include "shader/StarField.h"
 #include "text/Table.h"
+#include "text/Translation.h"
 #include "text/Truncate.h"
 #include "UI.h"
 #include "text/WrappedText.h"
@@ -103,6 +104,69 @@ namespace {
 		{SINGLE_SAVE_FILE, "single save file"},
 		{RESTRICTED_SAVE_LOADING, "restricted save loading"},
 	};
+
+	string RuleDisplayName(const string &rule)
+	{
+		static const map<string, string> displayNames = {
+			{DEPRECIATION_MIN, T("Minimum value")},
+			{DEPRECIATION_GRACE_PERIOD, T("Grace period")},
+			{DEPRECIATION_MAX_AGE, T("Maximum age")},
+			{DEPRECIATION_DAILY, T("Daily depreciation")},
+			{PERSON_SPAWN_PERIOD, T("Spawn attempt period")},
+			{NO_PERSON_SPAWN_WEIGHT, T("No spawn weight")},
+			{NPC_MAX_MINING_TIME, T("NPC max mining time")},
+			{UNIVERSAL_FRUGAL_THRESHOLD, T("Universal frugal threshold")},
+			{UNIVERSAL_RAMSCOOP, T("Universal ramscoop")},
+			{SYSTEM_DEPARTURE_MIN, T("Minimum departure distance")},
+			{SYSTEM_ARRIVAL_MIN, T("Minimum arrival distance")},
+			{HABITABLE_BASED_ARRIVAL_DISTANCE, T("Habitable arrival distance")},
+			{HABITABLE_ARRIVAL_MIN, T("   Minimum distance")},
+			{HABITABLE_ARRIVAL_MAX, T("   Maximum distance")},
+			{FLEET_MULTIPLIER, T("Fleet multiplier")},
+			{LOCK_GAMERULES, T("Lock gamerules")},
+			{FIGHTERS_HIT_WHEN_DISABLED, T("Fighter crossfire immunity")},
+			{UNIVERSAL_AMMO_STOCKING, T("Universal ammo stocking")},
+			{SPAWN_RAID_FLEETS, T("Spawn raid fleets")},
+			{FLEET_SIZE_LIMITATION, T("Fleet size limitation")},
+			{MAX_ESCORT_COUNT, T("Default max escort count")},
+			{MAX_ESCORT_CREW, T("Default max escort crew")},
+			{ADMIN_CAP, T("Default admin cap")},
+			{PERMADEATH_MODE, T("Permadeath")},
+			{SINGLE_SAVE_FILE, T("Single save file")},
+			{RESTRICTED_SAVE_LOADING, T("Restricted save loading")},
+			{"Depreciation", T("Depreciation")},
+			{"Person Ships", T("Person Ships")},
+			{"NPC Behavior", T("NPC Behavior")},
+			{"Player Fleet Size Limit", T("Player Fleet Size Limit")},
+			{"System Behavior", T("System Behavior")},
+			{"Hardcore Settings", T("Hardcore Settings")},
+			{"Miscellaneous", T("Miscellaneous")},
+		};
+		auto it = displayNames.find(rule);
+		return it == displayNames.end() ? rule : it->second;
+	}
+
+	string RuleDisplayValue(const string &value)
+	{
+		static const map<string, string> displayValues = {
+			{"true", T("true")},
+			{"false", T("false")},
+			{"(unset)", T("(unset)")},
+			{"all", T("all")},
+			{"player", T("player")},
+			{"none", T("none")},
+			{"ship cap", T("ship cap")},
+			{"crew cap", T("crew cap")},
+			{"admin cap", T("admin cap")},
+			{"off", T("off")},
+			{"lock on death", T("lock on death")},
+			{"delete on death", T("delete on death")},
+			{"lock on takeoff", T("lock on takeoff")},
+			{"delete on takeoff", T("delete on takeoff")},
+		};
+		auto it = displayValues.find(value);
+		return it == displayValues.end() ? value : it->second;
+	}
 
 	const int GAMERULES_PAGE_COUNT = 1;
 }
@@ -184,8 +248,8 @@ bool GamerulesPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command
 	{
 		if(existingPilot && gamerules.LockGamerules())
 			GetUI().Push(DialogPanel::CallFunctionIfOk([this]() -> void { GetUI().Pop(this); },
-				"You have set \"Lock Gamerules\" to true, which means that you will not be able "
-				"to return to this panel to make further edits after leaving. Continue anyway?", false));
+				T("You have set \"Lock Gamerules\" to true, which means that you will not be able "
+				"to return to this panel to make further edits after leaving. Continue anyway?"), false));
 		else
 			GetUI().Pop(this);
 	}
@@ -467,7 +531,7 @@ void GamerulesPanel::DrawGamerules()
 			isCategory = false;
 			table.DrawGap(10);
 			table.DrawUnderline(medium);
-			table.Draw(gamerule, bright);
+			table.Draw(RuleDisplayName(gamerule), bright);
 			table.Advance();
 			table.DrawGap(5);
 			continue;
@@ -617,13 +681,13 @@ void GamerulesPanel::DrawGamerules()
 		}
 		else if(gamerule == selectedItem)
 		{
-			auto width = FontSet::Get(14).Width(gamerule);
+			auto width = FontSet::Get(14).Width(RuleDisplayName(gamerule));
 			table.SetHighlight(-120, width - 110);
 			table.DrawHighlight(back);
 		}
 
-		table.Draw(gamerule, isOn ? medium : dim);
-		table.Draw(text, isOn ? bright : medium);
+		table.DrawTruncatedPair(RuleDisplayName(gamerule), isOn ? medium : dim,
+			RuleDisplayValue(text), isOn ? bright : medium, Truncate::BACK, false);
 	}
 
 	// Sync the currently selected item after the gamerules map has been populated.
@@ -790,7 +854,7 @@ void GamerulesPanel::RenderPresetDescription(const Gamerules &preset)
 
 	WrappedText wrap(font);
 	wrap.SetWrapWidth(box.Width());
-	static const string EMPTY = "(No description given.)";
+	static const string EMPTY = T("(No description given.)");
 	wrap.Wrap(preset.Description().empty() ? EMPTY : preset.Description());
 
 	descriptionHeight += wrap.Height();
@@ -845,56 +909,56 @@ void GamerulesPanel::HandleGamerulesString(const string &str)
 {
 	if(str == DEPRECIATION_MIN)
 	{
-		string message = "Set the minimum deprecation value. (Decimal value between 0 and 1.)";
+		string message = T("Set the minimum deprecation value. (Decimal value between 0 and 1.)");
 		auto validate = [](double value) -> bool { return value >= 0.0 && value <= 1.0; };
 		GetUI().Push(DialogPanel::RequestDoubleWithValidation(&gamerules, &Gamerules::SetDepreciationMin, validate,
 			message, gamerules.DepreciationMin()));
 	}
 	else if(str == DEPRECIATION_GRACE_PERIOD)
 	{
-		string message = "Set the depreciation grace period. (Integer value greater than or equal to 0.)";
+		string message = T("Set the depreciation grace period. (Integer value greater than or equal to 0.)");
 		auto validate = [](int value) -> bool { return value >= 0; };
 		GetUI().Push(DialogPanel::RequestIntegerWithValidation(&gamerules, &Gamerules::SetDepreciationGracePeriod,
 			validate, message, gamerules.DepreciationGracePeriod()));
 	}
 	else if(str == DEPRECIATION_MAX_AGE)
 	{
-		string message = "Set the depreciation maximum age. (Integer value greater than or equal to 0.)";
+		string message = T("Set the depreciation maximum age. (Integer value greater than or equal to 0.)");
 		auto validate = [](int value) -> bool { return value >= 0; };
 		GetUI().Push(DialogPanel::RequestIntegerWithValidation(&gamerules, &Gamerules::SetDepreciationMaxAge, validate,
 			message, gamerules.DepreciationMaxAge()));
 	}
 	else if(str == DEPRECIATION_DAILY)
 	{
-		string message = "Set the daily deprecation value. (Decimal value between 0 and 1.)";
+		string message = T("Set the daily deprecation value. (Decimal value between 0 and 1.)");
 		auto validate = [](double value) -> bool { return value >= 0.0 && value <= 1.0; };
 		GetUI().Push(DialogPanel::RequestDoubleWithValidation(&gamerules, &Gamerules::SetDepreciationDaily, validate,
 			message, gamerules.DepreciationDaily()));
 	}
 	else if(str == PERSON_SPAWN_PERIOD)
 	{
-		string message = "Set the person ship spawn attempt period. (Integer value greater than or equal to 1.)";
+		string message = T("Set the person ship spawn attempt period. (Integer value greater than or equal to 1.)");
 		auto validate = [](int value) -> bool { return value >= 1; };
 		GetUI().Push(DialogPanel::RequestIntegerWithValidation(&gamerules, &Gamerules::SetPersonSpawnPeriod, validate,
 			message, gamerules.PersonSpawnPeriod()));
 	}
 	else if(str == NO_PERSON_SPAWN_WEIGHT)
 	{
-		string message = "Set the no person ship spawn weight. (Integer value greater than or equal to 0.)";
+		string message = T("Set the no person ship spawn weight. (Integer value greater than or equal to 0.)");
 		auto validate = [](int value) -> bool { return value >= 0; };
 		GetUI().Push(DialogPanel::RequestIntegerWithValidation(&gamerules, &Gamerules::SetNoPersonSpawnWeight, validate,
 			message, gamerules.NoPersonSpawnWeight()));
 	}
 	else if(str == NPC_MAX_MINING_TIME)
 	{
-		string message = "Set the NPC max mining time. (Integer value greater than or equal to 0.)";
+		string message = T("Set the NPC max mining time. (Integer value greater than or equal to 0.)");
 		auto validate = [](int value) -> bool { return value >= 0; };
 		GetUI().Push(DialogPanel::RequestIntegerWithValidation(&gamerules, &Gamerules::SetNPCMaxMiningTime, validate,
 			message, gamerules.NPCMaxMiningTime()));
 	}
 	else if(str == UNIVERSAL_FRUGAL_THRESHOLD)
 	{
-		string message = "Set the universal frugal threshold. (Decimal value between 0 and 1.)";
+		string message = T("Set the universal frugal threshold. (Decimal value between 0 and 1.)");
 		auto validate = [](double value) -> bool { return value >= 0.0 && value <= 1.0; };
 		GetUI().Push(DialogPanel::RequestDoubleWithValidation(&gamerules, &Gamerules::SetUniversalFrugalThreshold,
 			validate, message, gamerules.UniversalFrugalThreshold()));
@@ -903,14 +967,14 @@ void GamerulesPanel::HandleGamerulesString(const string &str)
 		gamerules.SetUniversalRamscoopActive(!gamerules.UniversalRamscoopActive());
 	else if(str == SYSTEM_DEPARTURE_MIN)
 	{
-		string message = "Set the minimum system departure distance. (Decimal value greater than or equal to 0.)";
+		string message = T("Set the minimum system departure distance. (Decimal value greater than or equal to 0.)");
 		auto validate = [](double value) -> bool { return value >= 0.0; };
 		GetUI().Push(DialogPanel::RequestDoubleWithValidation(&gamerules, &Gamerules::SetSystemDepartureMin, validate,
 			message, gamerules.SystemDepartureMin()));
 	}
 	else if(str == SYSTEM_ARRIVAL_MIN)
 	{
-		string message = "Set the minimum system arrival distance. (Any decimal value.)";
+		string message = T("Set the minimum system arrival distance. (Any decimal value.)");
 		GetUI().Push(OptionalInputDialogPanel::RequestDouble(&gamerules, &Gamerules::SetSystemArrivalMin, message,
 			gamerules.SystemArrivalMin()));
 	}
@@ -918,23 +982,23 @@ void GamerulesPanel::HandleGamerulesString(const string &str)
 		gamerules.SetHabitableBasedArrivalDistance(!gamerules.HabitableBasedArrivalDistance());
 	else if(str == HABITABLE_ARRIVAL_MIN)
 	{
-		string message = "Set the minimum system arrival distance when the arrival distance is based on the "
-			"habitable distance of the system. (Decimal value greater than or equal to 0.)";
+		string message = T("Set the minimum system arrival distance when the arrival distance is based on the "
+			"habitable distance of the system. (Decimal value greater than or equal to 0.)");
 		auto validate = [](double value) -> bool { return value >= 0.0; };
 		GetUI().Push(OptionalInputDialogPanel::RequestDoubleWithValidation(&gamerules,
 			&Gamerules::SetHabitableArrivalMin, validate, message, gamerules.HabitableArrivalMin()));
 	}
 	else if(str == HABITABLE_ARRIVAL_MAX)
 	{
-		string message = "Set the maximum system arrival distance when the arrival distance is based on the "
-			"habitable distance of the system. (Decimal value greater than or equal to 0.)";
+		string message = T("Set the maximum system arrival distance when the arrival distance is based on the "
+			"habitable distance of the system. (Decimal value greater than or equal to 0.)");
 		auto validate = [](double value) -> bool { return value >= 0.0; };
 		GetUI().Push(OptionalInputDialogPanel::RequestDoubleWithValidation(&gamerules,
 			&Gamerules::SetHabitableArrivalMax, validate, message, gamerules.HabitableArrivalMax()));
 	}
 	else if(str == FLEET_MULTIPLIER)
 	{
-		string message = "Set the fleet spawn multiplier. (Decimal value greater than or equal to 0.)";
+		string message = T("Set the fleet spawn multiplier. (Decimal value greater than or equal to 0.)");
 		auto validate = [](double value) -> bool { return value >= 0.0; };
 		GetUI().Push(DialogPanel::RequestDoubleWithValidation(&gamerules, &Gamerules::SetFleetMultiplier, validate,
 			message, gamerules.FleetMultiplier()));
@@ -971,21 +1035,21 @@ void GamerulesPanel::HandleGamerulesString(const string &str)
 	}
 	else if(str == MAX_ESCORT_COUNT)
 	{
-		string message = "Set the default max escort count. (Integer value greater than or equal to 0.)";
+		string message = T("Set the default max escort count. (Integer value greater than or equal to 0.)");
 		auto validate = [](int value) -> bool { return value >= 0; };
 		GetUI().Push(DialogPanel::RequestIntegerWithValidation(&gamerules, &Gamerules::SetDefaultMaxEscortCount, validate,
 			message, gamerules.GetDefaultMaxEscortCount()));
 	}
 	else if(str == MAX_ESCORT_CREW)
 	{
-		string message = "Set the default max escort crew. (Integer value greater than or equal to 0.)";
+		string message = T("Set the default max escort crew. (Integer value greater than or equal to 0.)");
 		auto validate = [](int value) -> bool { return value >= 0; };
 		GetUI().Push(DialogPanel::RequestIntegerWithValidation(&gamerules, &Gamerules::SetDefaultMaxEscortCrew, validate,
 			message, gamerules.GetDefaultMaxEscortCrew()));
 	}
 	else if(str == ADMIN_CAP)
 	{
-		string message = "Set the default administrative capacity. (Integer value greater than or equal to 0.)";
+		string message = T("Set the default administrative capacity. (Integer value greater than or equal to 0.)");
 		auto validate = [](int value) -> bool { return value >= 0; };
 		GetUI().Push(DialogPanel::RequestIntegerWithValidation(&gamerules, &Gamerules::SetDefaultAdminCap, validate,
 			message, gamerules.GetDefaultAdminCap()));
@@ -1008,8 +1072,8 @@ void GamerulesPanel::HandleGamerulesString(const string &str)
 	else if(str == SINGLE_SAVE_FILE)
 	{
 		if(gamerules.GetPermadeathMode() == Gamerules::PermadeathMode::DELETE_ON_TAKEOFF)
-			GetUI().Push(DialogPanel::Info("This gamerule is locked to true because \"Permadeath\" is set "
-				"to \"delete on takeoff\". Change the permadeath rule to a different value to toggle this rule."));
+			GetUI().Push(DialogPanel::Info(T("This gamerule is locked to true because \"Permadeath\" is set "
+				"to \"delete on takeoff\". Change the permadeath rule to a different value to toggle this rule.")));
 		else
 			gamerules.SetSingleSaveFile(!gamerules.SingleSaveFile());
 	}
@@ -1017,9 +1081,9 @@ void GamerulesPanel::HandleGamerulesString(const string &str)
 	{
 		Gamerules::PermadeathMode mode = gamerules.GetPermadeathMode();
 		if(mode == Gamerules::PermadeathMode::LOCK_ON_TAKEOFF || mode == Gamerules::PermadeathMode::DELETE_ON_TAKEOFF)
-			GetUI().Push(DialogPanel::Info("This gamerule is locked to true because \"Permadeath\" is set "
+			GetUI().Push(DialogPanel::Info(T("This gamerule is locked to true because \"Permadeath\" is set "
 				"to \"lock on takeoff\" or \"delete on takeoff\". Change the permadeath rule to a different "
-				"value to toggle this rule."));
+				"value to toggle this rule.")));
 		else
 			gamerules.SetRestrictedSaveLoading(!gamerules.RestrictedSaveLoading());
 	}

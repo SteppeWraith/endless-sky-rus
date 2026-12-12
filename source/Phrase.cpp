@@ -17,9 +17,38 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include "DataNode.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 
 using namespace std;
+
+namespace {
+	// Literal phrase text is translated when Get() emits it, not when the data is
+	// loaded, so that switching languages also updates phrases that were already
+	// parsed. An empty hook restores the default catalog lookup.
+	function<string(const string &)> MakeTranslator()
+	{
+		return [](const string &text) { return Translation::Get(text); };
+	}
+
+	function<string(const string &)> translator = MakeTranslator();
+
+
+
+	string Translate(const string &text)
+	{
+		if(text.empty())
+			return text;
+		return translator(text);
+	}
+}
+
+
+
+void Phrase::SetTranslator(function<string(const string &)> newTranslator)
+{
+	translator = newTranslator ? std::move(newTranslator) : MakeTranslator();
+}
 
 
 
@@ -111,7 +140,7 @@ string Phrase::Get() const
 		{
 			const auto &choice = part.choices.Get();
 			for(const auto &element : choice)
-				result += element.second ? element.second->Get() : element.first;
+				result += element.second ? element.second->Get() : Translate(element.first);
 		}
 		else if(!part.replacements.empty())
 			for(const auto &pair : part.replacements)

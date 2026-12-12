@@ -31,9 +31,9 @@ class Point;
 
 
 // Class for drawing text in OpenGL. Each font is based on a single image with
-// glyphs for each character in ASCII order (not counting control characters).
-// The kerning between characters is automatically adjusted to look good. At the
-// moment only plain ASCII characters are supported, not Unicode.
+// glyphs for ASCII and a fixed subset of Unicode (Russian Cyrillic and the
+// punctuation used by the Russian translation). The kerning between characters
+// is automatically adjusted to look good.
 class Font {
 public:
 	Font() noexcept = default;
@@ -61,12 +61,19 @@ public:
 
 
 private:
-	static int Glyph(char c, bool isAfterSpace) noexcept;
+	static int Glyph(char32_t c, bool isAfterSpace) noexcept;
 	void LoadTexture(ImageBuffer &image);
 	void CalculateAdvances(ImageBuffer &image);
 	void SetUpShader(float glyphW, float glyphH);
 
 	int WidthRawString(const char *str, char after = ' ') const noexcept;
+
+	// Draw with an additional horizontal scale factor (used by fit-to-width text).
+	void DrawAliased(const std::string &str, double x, double y, const Color &color, float xScale) const;
+
+	// Resolve fit-to-width: return the text to draw, its effective drawn width, and
+	// the horizontal scale that Font::DrawAliased must apply.
+	std::string FittedText(const DisplayText &text, int &width, float &xScale, char after) const;
 
 	std::string TruncateText(const DisplayText &text, int &width) const;
 	std::string TruncateBack(const std::string &str, int &width) const;
@@ -88,7 +95,9 @@ private:
 	GLfloat glyphWidth = 0.f;
 	GLfloat glyphHeight = 0.f;
 
-	static const int GLYPHS = 98;
+	// 98 legacy ASCII glyphs (slots 0..97), 64 Cyrillic letters (98..161),
+	// then capital/small Yo and the punctuation used by the Russian translation.
+	static const int GLYPHS = 192;
 	int advance[GLYPHS * GLYPHS] = {};
 	int widthEllipses = 0;
 };

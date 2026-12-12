@@ -17,6 +17,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include "GameData.h"
 #include "Phrase.h"
+#include "text/Translation.h"
 
 using namespace std;
 
@@ -36,7 +37,7 @@ ShipNameDialogPanel *ShipNameDialogPanel::Create(const FunctionButton &buttonOne
 ShipNameDialogPanel::ShipNameDialogPanel(DialogInit &init)
 	: DialogPanel(init)
 {
-	buttonThree = FunctionButton(this, "Random", 'r', &ShipNameDialogPanel::RandomName);
+	buttonThree = FunctionButton(this, T("Random"), 'r', &ShipNameDialogPanel::RandomName);
 	numButtons = 3;
 }
 

@@ -18,6 +18,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "DataNode.h"
 #include "DataWriter.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 
 #include <algorithm>
 #include <numeric>
@@ -29,6 +30,24 @@ namespace {
 	// For tracking the player's average income, store daily net worth over this
 	// number of days.
 	const unsigned HISTORY = 100;
+
+	// Describe one category of payment, e.g. "1,000 credits in mortgages". The
+	// whole phrase is translated so that translators can reorder the amount and
+	// the category, and inflect the category name.
+	string PaymentDescription(const string &category, const string &amount)
+	{
+		const map<string, string> templates = {
+			{"crew salaries", T("<amount> in crew salaries")},
+			{"maintenance", T("<amount> in maintenance")},
+			{"mortgages", T("<amount> in mortgages")},
+			{"fines", T("<amount> in fines")},
+			{"debt", T("<amount> in debt")}
+		};
+		auto it = templates.find(category);
+		if(it == templates.end())
+			return amount + " in " + category;
+		return Format::Replace(it->second, {{"amount", amount}});
+	}
 }
 
 
@@ -183,7 +202,7 @@ string Account::Step(int64_t assets, int64_t salaries, int64_t maintenance)
 			crewSalariesOwed -= salariesPaid;
 			credits -= salariesPaid;
 			missedPayment = true;
-			out << "You could not pay all your crew salaries.";
+			out << T("You could not pay all your crew salaries.");
 		}
 		else
 		{
@@ -204,7 +223,7 @@ string Account::Step(int64_t assets, int64_t salaries, int64_t maintenance)
 			maintenanceDue -= maintenancePaid;
 			credits -= maintenancePaid;
 			if(!missedPayment)
-				out << "You could not pay all your maintenance costs.";
+				out << T("You could not pay all your maintenance costs.");
 			missedPayment = true;
 		}
 		else
@@ -226,7 +245,7 @@ string Account::Step(int64_t assets, int64_t salaries, int64_t maintenance)
 		{
 			mortgage.MissPayment();
 			if(!missedPayment)
-				out << "You missed a mortgage payment.";
+				out << T("You missed a mortgage payment.");
 			missedPayment = true;
 		}
 		else
@@ -268,8 +287,6 @@ string Account::Step(int64_t assets, int64_t salaries, int64_t maintenance)
 	else if(missedPayment)
 		out << " ";
 
-	out << "You paid ";
-
 	map<string, int64_t> typesPaid;
 	if(salariesPaid)
 		typesPaid["crew salaries"] = salariesPaid;
@@ -282,12 +299,12 @@ string Account::Step(int64_t assets, int64_t salaries, int64_t maintenance)
 	if(debtPaid)
 		typesPaid["debt"] = debtPaid;
 
-	out << Format::List<map, string, int64_t>(typesPaid,
-		[](const pair<string, int64_t> &it)
-		{
-			return Format::CreditString(it.second) + " in " + it.first;
-		});
-	out << '.';
+	out << Format::Replace(T("You paid <payments>."),
+		{{"payments", Format::List<map, string, int64_t>(typesPaid,
+			[](const pair<string, int64_t> &it)
+			{
+				return PaymentDescription(it.first, Format::CreditString(it.second));
+			})}});
 	return out.str();
 }
 

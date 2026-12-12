@@ -190,6 +190,12 @@ public:
 	static bool Has(const std::string &name);
 	static void Set(const std::string &name, bool on = true);
 
+	// Interface language. "en" means the untranslated source strings.
+	static const std::string &Language();
+	static std::string LanguageName();
+	static void SetLanguage(const std::string &language);
+	static void ToggleLanguage();
+
 	/// Toggle the ammo usage preferences, cycling between "never," "frugally," and "always."
 	static void ToggleAmmoUsage();
 	static std::string AmmoUsage();

@@ -21,6 +21,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "CoreStartData.h"
 #include "DialogPanel.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Government.h"
 #include "HailPanel.h"
@@ -336,16 +337,16 @@ void MainPanel::ShowScanDialog(const ShipEvent &event)
 			if(count)
 			{
 				if(first)
-					out << "This " + name + " is carrying:\n";
+					out << Format::Replace(T("This <name> is carrying:\n"), {{"name", name}});
 				first = false;
 
-				out << "\t" << Format::CargoString(count, commodity) << "\n";
+				out << "\t" << Format::CargoString(count, T(commodity)) << "\n";
 			}
 		for(const auto &[outfit, count] : target->Cargo().Outfits())
 			if(count)
 			{
 				if(first)
-					out << "This " + name + " is carrying:\n";
+					out << Format::Replace(T("This <name> is carrying:\n"), {{"name", name}});
 				first = false;
 
 				out << "\t";
@@ -358,16 +359,17 @@ void MainPanel::ShowScanDialog(const ShipEvent &event)
 					out << count << " " << (count == 1 ? outfit->DisplayName() : outfit->PluralName()) << "\n";
 			}
 		if(first)
-			out << "This " + name + " is not carrying any cargo.\n";
+			out << Format::Replace(T("This <name> is not carrying any cargo.\n"), {{"name", name}});
 	}
 	if((event.Type() & ShipEvent::SCAN_OUTFITS) && target->Inscrutable())
-		out << "Your scanners cannot make any sense of the interior of the " + name + ".";
+		out << Format::Replace(T("Your scanners cannot make any sense of the interior of the <name>."),
+			{{"name", name}});
 	else if(event.Type() & ShipEvent::SCAN_OUTFITS)
 	{
 		if(!target->Outfits().empty())
-			out << "This " + name + " is equipped with:\n";
+			out << Format::Replace(T("This <name> is equipped with:\n"), {{"name", name}});
 		else
-			out << "This " + name + " is not equipped with any outfits.\n";
+			out << Format::Replace(T("This <name> is not equipped with any outfits.\n"), {{"name", name}});
 
 		// Split target->Outfits() into categories, then iterate over them in order.
 		vector<string> categories;
@@ -387,7 +389,7 @@ void MainPanel::ShowScanDialog(const ShipEvent &event)
 				continue;
 
 			// Print the category's name and outfits in it.
-			out << "\t" << (category.empty() ? "Unknown" : category) << "\n";
+			out << "\t" << (category.empty() ? T("Unknown") : category) << "\n";
 			for(const auto &[outfit, count] : outfits)
 				if(!outfit.empty() && count > 0)
 					out << "\t\t" << count << " " << outfit << "\n";
@@ -416,7 +418,7 @@ void MainPanel::ShowScanDialog(const ShipEvent &event)
 			}
 		if(!count.empty())
 		{
-			out << "This " + name + " is carrying:\n";
+			out << Format::Replace(T("This <name> is carrying:\n"), {{"name", name}});
 			for(const auto &[shipName, count] : count)
 				if(count > 0)
 					out << "\t" << count << " " << shipName << "\n";
@@ -453,10 +455,11 @@ bool MainPanel::ShowHailPanel()
 		// not. If it's in system and jumping, report that.
 		if(target->Zoom() < 1. || target->IsDestroyed() || target->GetSystem() != player.GetSystem()
 				|| target->IsCloaked())
-			Messages::Add({"Unable to hail target " + target->Noun() + ".", GameData::MessageCategories().Get("high")});
-		else if(target->IsEnteringHyperspace())
-			Messages::Add({"Unable to send hail: " + target->Noun() + " is entering hyperspace.",
+			Messages::Add({Format::Replace(T("Unable to hail target <noun>."), {{"noun", target->Noun()}}),
 				GameData::MessageCategories().Get("high")});
+		else if(target->IsEnteringHyperspace())
+			Messages::Add({Format::Replace(T("Unable to send hail: <noun> is entering hyperspace."),
+				{{"noun", target->Noun()}}), GameData::MessageCategories().Get("high")});
 		else
 		{
 			GetUI().Push(new HailPanel(player, target,
@@ -477,8 +480,8 @@ bool MainPanel::ShowHailPanel()
 			return true;
 		}
 		else
-			Messages::Add({"Unable to send hail: " + planet->Noun() + " is not inhabited.",
-				GameData::MessageCategories().Get("high")});
+			Messages::Add({Format::Replace(T("Unable to send hail: <noun> is not inhabited."),
+				{{"noun", planet->Noun()}}), GameData::MessageCategories().Get("high")});
 	}
 	else
 		Messages::Add(*GameData::Messages().Get("cannot hail without target"));

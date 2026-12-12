@@ -24,6 +24,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "text/FontSet.h"
 #include "GameData.h"
 #include "text/Layout.h"
+#include "text/Translation.h"
 #include "shader/PointerShader.h"
 #include "Preferences.h"
 #include "shader/RingShader.h"
@@ -35,6 +36,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "text/WrappedText.h"
 
 #include <algorithm>
+#include <map>
 #include <ranges>
 
 using namespace std;
@@ -53,6 +55,26 @@ namespace {
 	const string MONTH[] = {
 		"  January", "  February", "  March", "  April", "  May", "  June",
 		"  July", "  August", "  September", "  October", "  November", "  December"};
+
+	string MonthDisplayName(const string &month)
+	{
+		static const map<string, string> displayNames = {
+			{"  January", T("  January")},
+			{"  February", T("  February")},
+			{"  March", T("  March")},
+			{"  April", T("  April")},
+			{"  May", T("  May")},
+			{"  June", T("  June")},
+			{"  July", T("  July")},
+			{"  August", T("  August")},
+			{"  September", T("  September")},
+			{"  October", T("  October")},
+			{"  November", T("  November")},
+			{"  December", T("  December")},
+		};
+		auto it = displayNames.find(month);
+		return it == displayNames.end() ? month : it->second;
+	}
 }
 
 
@@ -262,8 +284,9 @@ void LogbookPanel::CreateSections()
 	// Special logs aren't expandable, and so they have the same category and subcategory name.
 	for(const auto &[category, entries] : player.SpecialLogs())
 	{
-		Section &section = sections[category];
-		Page &page = section.insert({category, Page(PageType::SPECIAL)}).first->second;
+		const string displayName = T(category);
+		Section &section = sections[displayName];
+		Page &page = section.insert({displayName, Page(PageType::SPECIAL)}).first->second;
 		for(const auto &[heading, entry] : entries)
 			page.entries.emplace_back(heading, entry);
 	}
@@ -396,6 +419,7 @@ void LogbookPanel::DrawLogbook()
 	Point highlightSize(SIDEBAR_WIDTH - 4., LINE_HEIGHT);
 	Point highlightOffset = Point(4. - PAD, 0.) + .5 * highlightSize;
 	Point textOffset(0., .5 * (LINE_HEIGHT - font.Height()));
+	const Layout categoryLayout(static_cast<int>(SIDEBAR_WIDTH - PAD));
 	// Start at this point on the screen:
 	Point pos = Screen::TopLeft() + Point(PAD, PAD - categoryScroll);
 	Point zoneStart;
@@ -409,7 +433,7 @@ void LogbookPanel::DrawLogbook()
 			FillShader::Fill(pos + highlightOffset - Point(1., 0.), highlightSize + Point(0., 2.), lineColor);
 			FillShader::Fill(pos + highlightOffset, highlightSize, backColor);
 		}
-		font.Draw(name, pos + textOffset, bright);
+		font.Draw({MonthDisplayName(name), categoryLayout}, pos + textOffset, bright);
 		pos.Y() += LINE_HEIGHT;
 		selectionZones.emplace_back(Rectangle::FromCorner(zoneStart, zoneSize), make_pair(name, section.back().first));
 		if(selection.first != name || !isExpandable)
@@ -423,7 +447,7 @@ void LogbookPanel::DrawLogbook()
 				FillShader::Fill(pos + highlightOffset - Point(1., 0.), highlightSize + Point(0., 2.), lineColor);
 				FillShader::Fill(pos + highlightOffset, highlightSize, backColor);
 			}
-			font.Draw(pageName, pos + textOffset, medium);
+			font.Draw({MonthDisplayName(pageName), categoryLayout}, pos + textOffset, medium);
 			pos.Y() += LINE_HEIGHT;
 			selectionZones.emplace_back(Rectangle::FromCorner(zoneStart, zoneSize), make_pair(name, pageName));
 		}
@@ -449,6 +473,7 @@ void LogbookPanel::DrawLogbook()
 	pos = Screen::TopLeft() + Point(SIDEBAR_WIDTH + PAD, PAD + .5 * (LINE_HEIGHT - mainFont.Height()) - scroll);
 
 	const auto layout = Layout(static_cast<int>(TEXT_WIDTH - 2. * PAD), Alignment::RIGHT);
+	const auto headingLayout = Layout(static_cast<int>(TEXT_WIDTH - 2. * PAD));
 	for(const Entry &entry : page.entries)
 	{
 		zoneStart = pos - Point(.5 * PAD, 0);
@@ -458,7 +483,7 @@ void LogbookPanel::DrawLogbook()
 		if(page.type == PageType::DATE)
 			mainFont.Draw({entry.heading, layout}, pos + Point(0., textOffset.Y()), dim);
 		else
-			mainFont.Draw(entry.heading, pos + textOffset, bright);
+			mainFont.Draw({entry.heading, headingLayout}, pos + textOffset, bright);
 		pos.Y() += LINE_HEIGHT;
 		pos.Y() += entry.body.Draw(pos, wrap, medium);
 

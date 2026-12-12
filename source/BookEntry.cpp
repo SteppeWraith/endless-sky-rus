@@ -18,6 +18,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "DataNode.h"
 #include "DataWriter.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "image/Sprite.h"
 #include "image/SpriteSet.h"
@@ -223,6 +224,10 @@ void BookEntry::LoadContents(const DataNode &node, int startAt)
 				text += "\n\t";
 			text += node.Token(i);
 		}
-		items.emplace_back(text);
+		// Logbook entries are prose from the data files, so translate them the
+		// same way as other data text. Entries loaded from a saved game are
+		// translated here as well; strings already in the catalog language are
+		// returned unchanged.
+		items.emplace_back(T(text));
 	}
 }

@@ -30,6 +30,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Information.h"
 #include "Interface.h"
 #include "text/Layout.h"
+#include "text/Translation.h"
 #include "MapOutfitterPanel.h"
 #include "MapShipyardPanel.h"
 #include "Planet.h"
@@ -401,9 +402,9 @@ bool MapDetailPanel::Click(int x, int y, MouseButton button, int clicks)
 
 			// Only issue movement orders if the player is in-flight.
 			if(player.GetPlanet())
-				GetUI().Push(DialogPanel::Info("You cannot issue fleet movement orders while docked."));
+				GetUI().Push(DialogPanel::Info(T("You cannot issue fleet movement orders while docked.")));
 			else if(!player.CanView(*selectedSystem))
-				GetUI().Push(DialogPanel::Info("You must visit this system before you can send your fleet there."));
+				GetUI().Push(DialogPanel::Info(T("You must visit this system before you can send your fleet there.")));
 			else
 				player.SetEscortDestination(selectedSystem, uiClick / scale);
 		}
@@ -652,12 +653,13 @@ void MapDetailPanel::DrawInfo()
 	SpriteShader::Draw(alertSprite, uiPoint + Point(-textMargin / 2., -7. + font.Height() / 2.), alertScale);
 
 	string systemName = player.KnowsName(*selectedSystem) ?
-		selectedSystem->DisplayName() : "Unexplored System";
+		selectedSystem->DisplayName() : T("Unexplored System");
 	const auto alignLeft = Layout(145, Truncate::BACK);
+	const auto alignCommodity = Layout(110, Truncate::BACK);
 	font.Draw({systemName, alignLeft}, uiPoint + Point(0., -7.), medium);
 
 	governmentY = uiPoint.Y() + textMargin;
-	string gov = canView ? selectedSystem->GetGovernment()->DisplayName() : "Unknown Government";
+	string gov = canView ? selectedSystem->GetGovernment()->DisplayName() : T("Unknown Government");
 	font.Draw({gov, alignLeft}, uiPoint + Point(0., 13.), (commodity == SHOW_GOVERNMENT) ? medium : dim);
 	if(commodity == SHOW_GOVERNMENT)
 		PointerShader::Draw(uiPoint + Point(0., 20.), Point(1., 0.),
@@ -726,7 +728,7 @@ void MapDetailPanel::DrawInfo()
 		// Add the click zone for this commodity.
 		clickZones.emplace_back(Rectangle::FromCorner(Point(Screen::Left(), uiPoint.Y()), Point(170, 20)), i);
 
-		font.Draw(commodity.name, uiPoint, color);
+		font.Draw({T(commodity.name), alignCommodity}, uiPoint, color);
 
 		string price;
 		if(canView && otherIsInhabited)

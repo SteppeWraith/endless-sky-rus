@@ -24,6 +24,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "shader/FillShader.h"
 #include "text/Font.h"
 #include "text/FontSet.h"
+#include "text/Translation.h"
+#include "text/Utf8.h"
 #include "GameData.h"
 #include "MapDetailPanel.h"
 #include "PlayerInfo.h"
@@ -37,6 +39,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "TextArea.h"
 #include "UI.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -119,6 +122,26 @@ namespace {
 	constexpr double INPUT_VERTICAL_PADDING = INPUT_TOP_PADDING + INPUT_BOTTOM_PADDING;
 	// The height of an input field in pixels.
 	constexpr double INPUT_HEIGHT = 20;
+
+	void StartTextInput()
+	{
+#ifdef ES_USE_SDL3
+		SDL_StartTextInput(SDL_GetKeyboardFocus());
+#else
+		SDL_StartTextInput();
+#endif
+	}
+
+
+
+	void StopTextInput()
+	{
+#ifdef ES_USE_SDL3
+		SDL_StopTextInput(SDL_GetKeyboardFocus());
+#else
+		SDL_StopTextInput();
+#endif
+	}
 }
 
 
@@ -126,6 +149,8 @@ namespace {
 DialogPanel::~DialogPanel()
 {
 	Audio::Resume();
+	if(stringFun && AcceptsInput())
+		StopTextInput();
 }
 
 
@@ -212,19 +237,25 @@ void DialogPanel::Draw()
 	const Color &dim = *GameData::Colors().Get("medium");
 	const Color &back = *GameData::Colors().Get("faint");
 	const Color &inactive = *GameData::Colors().Get("inactive");
+	const int okLabelWidth = max(1, static_cast<int>(cancel->Width()) - 10);
+	const Layout okLayout(okLabelWidth, Alignment::CENTER);
 	okPos = pos + Point((top->Width() - RIGHT_MARGIN - cancel->Width()) * .5, 0.);
 	Point labelPos(
-		okPos.X() - .5 * font.Width(okText),
+		okPos.X() - .5 * okLabelWidth,
 		okPos.Y() - .5 * font.Height());
-	font.Draw(okText, labelPos, isOkDisabled ? inactive : (activeButton == 1 ? bright : dim));
+	font.Draw({okText, okLayout}, labelPos,
+		isOkDisabled ? inactive : (activeButton == 1 ? bright : dim));
 	if(canCancel)
 	{
 		cancelPos = pos + Point(okPos.X() - cancel->Width() + BUTTON_RIGHT_MARGIN, 0.);
 		SpriteShader::Draw(cancel, cancelPos);
+		const int cancelLabelWidth = max(1, static_cast<int>(cancel->Width()) - 10);
+		const Layout cancelLayout(cancelLabelWidth, Alignment::CENTER);
 		labelPos = {
-				cancelPos.X() - .5 * font.Width(cancelText),
+				cancelPos.X() - .5 * cancelLabelWidth,
 				cancelPos.Y() - .5 * font.Height()};
-		font.Draw(cancelText, labelPos, activeButton == 2 ? bright : dim);
+		font.Draw({cancelText, cancelLayout}, labelPos,
+			activeButton == 2 ? bright : dim);
 
 		if(numButtons == 3)
 		{
@@ -232,10 +263,13 @@ void DialogPanel::Draw()
 			thirdPos = pos + Point(
 				cancelPos.X() - (thirdButtonSprite->Width() + cancel->Width()) / 2 + BUTTON_RIGHT_MARGIN, 0.);
 			SpriteShader::Draw(thirdButtonSprite, thirdPos);
+			const int thirdLabelWidth = max(1, static_cast<int>(thirdButtonSprite->Width()) - 10);
+			const Layout thirdLayout(thirdLabelWidth, Alignment::CENTER);
 			labelPos = {
-				thirdPos.X() - .5 * font.Width(buttonThree.buttonLabel),
+				thirdPos.X() - .5 * thirdLabelWidth,
 				thirdPos.Y() - .5 * font.Height()};
-			font.Draw(buttonThree.buttonLabel, labelPos, activeButton == 3 ? bright : dim);
+			font.Draw({buttonThree.buttonLabel, thirdLayout}, labelPos,
+				activeButton == 3 ? bright : dim);
 		}
 	}
 
@@ -302,13 +336,13 @@ DialogPanel::DialogPanel(DialogInit &init)
 	numButtons = canCancel ? (!buttonThree.buttonLabel.empty() ? 3 : 2) : 1;
 
 	if(buttonOne.buttonLabel.empty())
-		okText = isMission ? "Accept" : "OK";
+		okText = isMission ? T("Accept") : T("OK");
 	else
 	{
 		okText = buttonOne.buttonLabel;
 		stringFun = buttonOne.buttonAction;
 	}
-	cancelText = isMission ? "Decline" : "Cancel";
+	cancelText = isMission ? T("Decline") : T("Cancel");
 
 	text = make_shared<TextArea>();
 	text->SetAlignment(Preferences::GetTextAlignment());
@@ -319,6 +353,9 @@ DialogPanel::DialogPanel(DialogInit &init)
 	AddChild(text);
 
 	isOkDisabled = !ValidateInput();
+
+	if(stringFun && AcceptsInput())
+		StartTextInput();
 }
 
 
@@ -396,7 +433,7 @@ bool DialogPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, b
 	{
 		// Input handled by Clipboard.
 	}
-	else if((it != KEY_MAP.end() || (key >= ' ' && key <= '~')) && AcceptsInput() && !isCloseRequest)
+	else if(!stringFun && (it != KEY_MAP.end() || (key >= ' ' && key <= '~')) && AcceptsInput() && !isCloseRequest)
 	{
 		int ascii = (it != KEY_MAP.end()) ? it->second : key;
 		char c = ((mod & KMOD_SHIFT) ? SHIFT[ascii] : ascii);
@@ -404,14 +441,7 @@ bool DialogPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, b
 		if((mod & KMOD_CAPS) && c >= 'a' && c <= 'z')
 			c += 'A' - 'a';
 
-		if(stringFun)
-		{
-			if(!filterCharFun || filterCharFun(input, c))
-				input += c;
-			else
-				Invalid();
-		}
-		else if(intFun || doubleFun)
+		if(intFun || doubleFun)
 		{
 			// Numbers can start with a minus sign as their first character.
 			if((input.empty() && c == '-') || (c >= '0' && c <= '9'))
@@ -427,7 +457,7 @@ bool DialogPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, b
 	}
 	else if((key == SDLK_DELETE || key == SDLK_BACKSPACE) && !input.empty())
 	{
-		input.erase(input.length() - 1);
+		input.erase(Utf8::CodePointStart(input, input.length() - 1));
 		isOkDisabled = !ValidateInput();
 	}
 	else if(key == SDLK_TAB)
@@ -445,9 +475,9 @@ bool DialogPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, b
 		if(activeButton > 1)
 			activeButton--;
 	}
-	else if(key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE || isCloseRequest
+	else if(key == SDLK_RETURN || key == SDLK_KP_ENTER || (key == SDLK_SPACE && !stringFun) || isCloseRequest
 			|| (isMission && (key == 'a' || key == 'd'))
-			|| (numButtons == 3 && key == buttonThree.buttonKey))
+			|| (!stringFun && numButtons == 3 && key == buttonThree.buttonKey))
 	{
 		// Note: The key shortcuts only work when there is no stringFun defined, else they are being typed out.
 		if(key == 'a' || (!canCancel && isCloseRequest))
@@ -484,10 +514,46 @@ bool DialogPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, b
 		else
 			GetUI().Pop(this);
 	}
-	else if((key == 'm' || command.Has(Command::MAP)) && system && player)
+	else if(!stringFun && (key == 'm' || command.Has(Command::MAP)) && system && player)
 		GetUI().Push(new MapDetailPanel(*player, system, true));
 	else
 		return false;
+
+	return true;
+}
+
+
+
+bool DialogPanel::TextInput(const string &text)
+{
+	if(!stringFun || !AcceptsInput())
+		return false;
+
+	string accepted;
+	bool isValid = true;
+	for(size_t pos = 0; pos < text.size();)
+	{
+		size_t next = Utf8::NextCodePoint(text, pos);
+		if(next == string::npos)
+			next = text.size();
+
+		size_t decodePos = pos;
+		const char32_t c = Utf8::DecodeCodePoint(text, decodePos);
+		if(!filterCharFun || filterCharFun(input + accepted, c))
+			accepted.append(text, pos, next - pos);
+		else
+			isValid = false;
+
+		pos = next;
+	}
+
+	if(!accepted.empty())
+	{
+		input += accepted;
+		isOkDisabled = !ValidateInput();
+	}
+	if(!isValid)
+		flickerTime = 18;
 
 	return true;
 }

@@ -18,6 +18,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "DataNode.h"
 #include "DataWriter.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 
 using namespace std;
@@ -130,7 +131,7 @@ DialogSettings DialogSettings::Instantiate(const map<string, string> &subs) cons
 	for(const DialogLine &line : lines)
 	{
 		// Evaluate the phrase if we have one. Otherwise, copy the text.
-		string content = !line.text.empty() ? line.text : line.phrase->Get();
+		string content = !line.text.empty() ? T(line.text) : line.phrase->Get();
 
 		// Expand any ${phrases} and <substitutions>.
 		content = Format::Replace(Phrase::ExpandPhrases(content), subs);

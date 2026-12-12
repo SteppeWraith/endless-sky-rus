@@ -16,6 +16,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Plugin.h"
 
 #include "Logger.h"
+#include "text/Translation.h"
 
 using namespace std;
 
@@ -106,10 +107,10 @@ string Plugin::CreateDescription() const
 {
 	string text;
 	if(!version.empty())
-		text += "Version: " + version + '\n';
+		text += T("Version:") + " " + version + '\n';
 	if(!authors.empty())
 	{
-		text += "Authors: ";
+		text += T("Authors:") + " ";
 		for(const string &author : authors)
 			text += author + ", ";
 		text.pop_back();
@@ -118,7 +119,7 @@ string Plugin::CreateDescription() const
 	}
 	if(!tags.empty())
 	{
-		text += "Tags: ";
+		text += T("Tags:") + " ";
 		for(const string &tag : tags)
 			text += tag + ", ";
 		text.pop_back();
@@ -127,24 +128,24 @@ string Plugin::CreateDescription() const
 	}
 	if(!dependencies.IsEmpty())
 	{
-		text += "Dependencies:\n";
+		text += T("Dependencies:") + "\n";
 		if(!dependencies.gameVersion.empty())
-			text += "  Game Version: " + dependencies.gameVersion + '\n';
+			text += "  " + T("Game Version:") + " " + dependencies.gameVersion + '\n';
 		if(!dependencies.required.empty())
 		{
-			text += "  Requires:\n";
+			text += "  " + T("Requires:") + "\n";
 			for(const string &dependency : dependencies.required)
 				text += "  - " + dependency + '\n';
 		}
 		if(!dependencies.optional.empty())
 		{
-			text += "  Optional:\n";
+			text += "  " + T("Optional:") + "\n";
 			for(const string &dependency : dependencies.optional)
 				text += "  - " + dependency + '\n';
 		}
 		if(!dependencies.conflicted.empty())
 		{
-			text += "  Conflicts:\n";
+			text += "  " + T("Conflicts:") + "\n";
 			for(const string &dependency : dependencies.conflicted)
 				text += "  - " + dependency + '\n';
 		}

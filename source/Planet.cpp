@@ -28,6 +28,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "ShipEvent.h"
 #include "image/SpriteSet.h"
 #include "System.h"
+#include "text/Translation.h"
 #include "Wormhole.h"
 
 #include <algorithm>
@@ -908,7 +909,7 @@ string Planet::DemandTribute(PlayerInfo &player) const
 	else if(government->TributeSurrendered())
 		surrenderMessage = government->TributeSurrendered()->Get();
 	else
-		surrenderMessage = "We surrender. We will pay you <credits> per day to leave us alone.";
+		surrenderMessage = T("We surrender. We will pay you <credits> per day to leave us alone.");
 	return Format::Replace(surrenderMessage, {{"<credits>", Format::CreditString(tribute)}});
 }
 

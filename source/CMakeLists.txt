@@ -486,6 +486,8 @@ target_sources(EndlessSkyLib PRIVATE
 	text/Layout.h
 	text/Table.cpp
 	text/Table.h
+	text/Translation.cpp
+	text/Translation.h
 	text/Truncate.h
 	text/Utf8.cpp
 	text/Utf8.h

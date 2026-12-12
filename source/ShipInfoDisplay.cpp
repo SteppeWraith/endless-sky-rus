@@ -31,7 +31,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include <algorithm>
 #include <map>
-#include <sstream>
 
 using namespace std;
 
@@ -98,7 +97,9 @@ void ShipInfoDisplay::DrawAttributes(const Point &topLeft, const bool sale) cons
 	const Color &valueColor = *GameData::Colors().Get("bright");
 
 	Table table;
-	table.AddColumn(10, {WIDTH - 10, Alignment::LEFT});
+	// The first column ends where the energy column begins, so that a long
+	// translated label cannot overlap the energy value.
+	table.AddColumn(10, {WIDTH - 100, Alignment::LEFT});
 	table.AddColumn(WIDTH - 90, {WIDTH - 80, Alignment::RIGHT});
 	table.AddColumn(WIDTH - 10, {WIDTH - 20, Alignment::RIGHT});
 	table.SetHighlight(0, WIDTH);
@@ -106,14 +107,15 @@ void ShipInfoDisplay::DrawAttributes(const Point &topLeft, const bool sale) cons
 	table.DrawGap(10.);
 
 	table.Advance();
-	table.Draw("energy", labelColor);
-	table.Draw("heat", labelColor);
+	table.Draw(T("energy"), labelColor);
+	table.Draw(T("heat"), labelColor);
 
 	for(unsigned i = 0; i < tableLabels.size(); ++i)
 	{
+		// Keep the source label for the tooltip lookup, but draw the translation.
 		CheckHover(table, tableLabels[i]);
-		table.Draw(tableLabels[i], labelColor);
-		table.Draw(energyTable[i], valueColor);
+		table.DrawTruncatedPair(T(tableLabels[i]), labelColor,
+			energyTable[i], valueColor, Truncate::BACK, false);
 		table.Draw(heatTable[i], valueColor);
 	}
 }
@@ -177,9 +179,10 @@ void ShipInfoDisplay::UpdateAttributes(const Ship &ship, const PlayerInfo &playe
 		attributeLabels.push_back("cost:");
 	else
 	{
-		ostringstream out;
-		out << "cost (" << (100 * depreciated) / fullCost << "%):";
-		attributeLabels.push_back(out.str());
+		string costLabel = T("cost (<percent>%):");
+		Format::ReplaceAll(costLabel, "<percent>",
+			to_string((100 * depreciated) / fullCost));
+		attributeLabels.push_back(costLabel);
 	}
 	attributeValues.push_back(Format::AbbreviatedNumber(depreciated));
 	attributesHeight += 20;

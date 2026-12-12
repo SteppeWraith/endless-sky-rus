@@ -32,6 +32,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "shader/SpriteShader.h"
 #include "StellarObject.h"
 #include "System.h"
+#include "text/Translation.h"
 
 using namespace std;
 
@@ -56,22 +57,22 @@ MapPlanetCard::MapPlanetCard(const StellarObject &object, unsigned number, bool 
 		hasGovernments = true;
 
 	if(!hasSpaceport)
-		reputationLabel = "No Spaceport";
+		reputationLabel = T("No Spaceport");
 	else
 	{
 		switch(planet->GetFriendliness())
 		{
 			case Planet::Friendliness::FRIENDLY:
-				reputationLabel = "Friendly";
+				reputationLabel = T("Friendly");
 				break;
 			case Planet::Friendliness::RESTRICTED:
-				reputationLabel = "Restricted";
+				reputationLabel = T("Restricted");
 				break;
 			case Planet::Friendliness::HOSTILE:
-				reputationLabel = "Hostile";
+				reputationLabel = T("Hostile");
 				break;
 			case Planet::Friendliness::DOMINATED:
-				reputationLabel = "Dominated";
+				reputationLabel = T("Dominated");
 				break;
 		}
 	}
@@ -164,6 +165,8 @@ bool MapPlanetCard::DrawIfFits(const Point &uiPoint)
 
 		// The top part goes out of the screen so we can draw there. The bottom would go out of this panel.
 		const Interface *mapInterface = GameData::Interfaces().Get("map detail panel");
+		const double margin = mapInterface->GetValue("text margin");
+		const Layout subLabelLayout(max(1, static_cast<int>(alignLeft.width - margin)), Truncate::BACK);
 
 		// Wait until the sprite is loaded fully before attempting to draw it.
 		Point iconPos = Point(Screen::Left() + iconMaxSize / 2., uiPoint.Y() + height / 2.);
@@ -204,21 +207,23 @@ bool MapPlanetCard::DrawIfFits(const Point &uiPoint)
 			font.Draw({ planetName, alignLeft }, uiPoint + Point(0, textStart), isSelected ? medium : dim);
 
 		// Draw the government name, reputation, shipyard, outfitter and visited.
-		const double margin = mapInterface->GetValue("text margin");
 		if(hasGovernments && FitsCategory(categories))
-			font.Draw(governmentName, uiPoint + Point(margin, textStart + categorySize),
+			font.Draw({governmentName, subLabelLayout}, uiPoint + Point(margin, textStart + categorySize),
 				governmentName == "Uninhabited" ? faint : dim);
 		if(FitsCategory(4.))
-			font.Draw(reputationLabel, uiPoint + Point(margin, textStart + categorySize * (1. + hasGovernments)),
+			font.Draw({reputationLabel, subLabelLayout},
+				uiPoint + Point(margin, textStart + categorySize * (1. + hasGovernments)),
 				hasSpaceport ? medium : faint);
 		if(FitsCategory(3.))
-			font.Draw("Shipyard", uiPoint + Point(margin, textStart + categorySize * (2. + hasGovernments)),
+			font.Draw({T("Shipyard"), subLabelLayout},
+				uiPoint + Point(margin, textStart + categorySize * (2. + hasGovernments)),
 				hasShipyard ? medium : faint);
 		if(FitsCategory(2.))
-			font.Draw("Outfitter", uiPoint + Point(margin, textStart + categorySize * (3. + hasGovernments)),
+			font.Draw({T("Outfitter"), subLabelLayout},
+				uiPoint + Point(margin, textStart + categorySize * (3. + hasGovernments)),
 				hasOutfitter ? medium : faint);
 		if(FitsCategory(1.))
-			font.Draw(hasVisited ? "(has been visited)" : "(not yet visited)",
+			font.Draw({hasVisited ? T("(has been visited)") : T("(not yet visited)"), subLabelLayout},
 				uiPoint + Point(margin, textStart + categorySize * (4. + hasGovernments)), dim);
 
 		// Draw the arrow pointing to the selected category.

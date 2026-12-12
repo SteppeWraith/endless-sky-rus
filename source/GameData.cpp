@@ -30,6 +30,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Fleet.h"
 #include "shader/FogShader.h"
 #include "text/FontSet.h"
+#include "text/Translation.h"
 #include "FormationPattern.h"
 #include "Galaxy.h"
 #include "GameEvent.h"
@@ -850,7 +851,7 @@ void GameData::SetHaze(const Sprite *sprite, bool allowAnimation)
 
 
 
-const string &GameData::Tooltip(const string &label)
+string GameData::Tooltip(const string &label)
 {
 	static const string EMPTY;
 	auto it = objects.tooltips.find(label);
@@ -860,7 +861,7 @@ const string &GameData::Tooltip(const string &label)
 		it = objects.tooltips.find("cost:");
 	if(it == objects.tooltips.end() && label.starts_with("sells for"))
 		it = objects.tooltips.find("sells for:");
-	return (it == objects.tooltips.end() ? EMPTY : it->second);
+	return (it == objects.tooltips.end() ? EMPTY : T(it->second));
 }
 
 
@@ -869,7 +870,7 @@ string GameData::HelpMessage(const string &name)
 {
 	static const string EMPTY;
 	auto it = objects.helpMessages.find(name);
-	return Command::ReplaceNamesWithKeys(it == objects.helpMessages.end() ? EMPTY : it->second);
+	return Command::ReplaceNamesWithKeys(it == objects.helpMessages.end() ? EMPTY : T(it->second));
 }
 
 

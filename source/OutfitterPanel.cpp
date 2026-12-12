@@ -24,6 +24,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "text/Font.h"
 #include "text/FontSet.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Hardpoint.h"
 #include "Mission.h"
@@ -45,6 +46,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <memory>
 #include <ranges>
 
@@ -99,16 +101,31 @@ namespace {
 		switch(location)
 		{
 			case OutfitterPanel::OutfitLocation::Ship:
-				return "ship";
+				return T("ship");
 			case OutfitterPanel::OutfitLocation::Shop:
-				return "shop";
+				return T("shop");
 			case OutfitterPanel::OutfitLocation::Cargo:
-				return "cargo";
+				return T("cargo");
 			case OutfitterPanel::OutfitLocation::Storage:
-				return "storage";
+				return T("storage");
 			default:
 				throw runtime_error("unreachable");
 		}
+	}
+
+	string ActionDisplayName(const string &action)
+	{
+		static const map<string, string> displayNames = {
+			{"buy and install", T("buy and install")},
+			{"buy and load", T("buy and load")},
+			{"sell", T("sell")},
+			{"store", T("store")},
+			{"install", T("install")},
+			{"uninstall", T("uninstall")},
+			{"no action specified", T("no action specified")},
+		};
+		auto it = displayNames.find(action);
+		return it == displayNames.end() ? action : it->second;
 	}
 }
 
@@ -204,6 +221,8 @@ void OutfitterPanel::DrawItem(const string &name, const Point &point)
 	const Font &font = FontSet::Get(14);
 	const Color &bright = *GameData::Colors().Get("bright");
 	const Color &highlight = *GameData::Colors().Get("outfitter difference highlight");
+	const Layout tileLabelLayout(OUTFIT_SIZE - 40);
+	const Layout tileMessageLayout(OUTFIT_SIZE - 40, Alignment::RIGHT);
 
 	bool highlightDifferences = false;
 	if(playerShip || isLicense || mapSize)
@@ -237,17 +256,17 @@ void OutfitterPanel::DrawItem(const string &name, const Point &point)
 
 		if(maxCount)
 		{
-			string label = "installed: " + to_string(minCount);
+			string label = Format::Replace(T("installed: <count>"), {{"count", to_string(minCount)}});
 			Color color = bright;
 			if(maxCount > minCount)
 			{
-				label += " - " + to_string(maxCount);
+				label += Format::Replace(T(" - <count>"), {{"count", to_string(maxCount)}});
 				if(highlightDifferences)
 					color = highlight;
 			}
 
 			Point labelPos = point + Point(-OUTFIT_SIZE / 2 + 20, OUTFIT_SIZE / 2 - 38);
-			font.Draw(label, labelPos, color);
+			font.Draw({label, tileLabelLayout}, labelPos, color);
 		}
 	}
 
@@ -260,27 +279,31 @@ void OutfitterPanel::DrawItem(const string &name, const Point &point)
 
 	string message;
 	if(cargo && storage && stock)
-		message = "cargo+stored: " + to_string(cargo + storage) + ", in stock: " + to_string(stock);
+		message = Format::Replace(T("cargo+stored: <total>, in stock: <stock>"),
+			{{"total", to_string(cargo + storage)}, {"stock", to_string(stock)}});
 	else if(cargo && storage)
-		message = "in cargo: " + to_string(cargo) + ", in storage: " + to_string(storage);
+		message = Format::Replace(T("in cargo: <cargo>, in storage: <storage>"),
+			{{"cargo", to_string(cargo)}, {"storage", to_string(storage)}});
 	else if(cargo && stock)
-		message = "in cargo: " + to_string(cargo) + ", in stock: " + to_string(stock);
+		message = Format::Replace(T("in cargo: <cargo>, in stock: <stock>"),
+			{{"cargo", to_string(cargo)}, {"stock", to_string(stock)}});
 	else if(storage && stock)
-		message = "in storage: " + to_string(storage) + ", in stock: " + to_string(stock);
+		message = Format::Replace(T("in storage: <storage>, in stock: <stock>"),
+			{{"storage", to_string(storage)}, {"stock", to_string(stock)}});
 	else if(cargo)
-		message = "in cargo: " + to_string(cargo);
+		message = Format::Replace(T("in cargo: <cargo>"), {{"cargo", to_string(cargo)}});
 	else if(storage)
-		message = "in storage: " + to_string(storage);
+		message = Format::Replace(T("in storage: <storage>"), {{"storage", to_string(storage)}});
 	else if(stock)
-		message = "in stock: " + to_string(stock);
+		message = Format::Replace(T("in stock: <stock>"), {{"stock", to_string(stock)}});
 	else if(!outfitter.Has(outfit))
-		message = "(not sold here)";
+		message = T("(not sold here)");
 	if(!message.empty())
 	{
 		Point pos = point + Point(
-			OUTFIT_SIZE / 2 - 20 - font.Width(message),
+			-OUTFIT_SIZE / 2 + 20,
 			OUTFIT_SIZE / 2 - 24);
-		font.Draw(message, pos, bright);
+		font.Draw({message, tileMessageLayout}, pos, bright);
 	}
 }
 
@@ -288,7 +311,7 @@ void OutfitterPanel::DrawItem(const string &name, const Point &point)
 
 double OutfitterPanel::DrawDetails(const Point &center)
 {
-	string selectedItem = "Nothing Selected";
+	string selectedItem = T("Nothing Selected");
 	const Font &font = FontSet::Get(14);
 
 	double heightOffset = 20.;
@@ -328,7 +351,8 @@ double OutfitterPanel::DrawDetails(const Point &center)
 			else
 			{
 				const Color &dim = *GameData::Colors().Get("medium");
-				font.Draw(DESCRIPTION, startPoint + Point(35., 12.), dim);
+				font.Draw({T("description"), Layout(INFOBAR_WIDTH - 55)},
+					startPoint + Point(35., 12.), dim);
 				const Sprite *collapsedArrow = SpriteSet::Get("ui/collapsed");
 				SpriteShader::Draw(collapsedArrow, startPoint + Point(20., 20.));
 			}
@@ -363,8 +387,9 @@ double OutfitterPanel::DrawDetails(const Point &center)
 ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLocation, OutfitLocation toLocation,
 	const string &actionName) const
 {
+	const string action = ActionDisplayName(actionName);
 	if(!planet || !selectedOutfit)
-		return "No outfit selected.";
+		return T("No outfit selected.");
 
 	// Prevent coding up bad combinations.
 	if(fromLocation == toLocation)
@@ -375,12 +400,14 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 	if(mapSize)
 	{
 		if(fromLocation != OutfitLocation::Shop)
-			return "You cannot " + actionName + " maps. Once you buy one, it is yours permanently.";
+			return Format::Replace(T("You cannot <action> maps. Once you buy one, it is yours permanently."),
+				{{"action", action}});
 		if(toLocation == OutfitLocation::Cargo || toLocation == OutfitLocation::Storage)
-			return "You cannot place maps into " + LocationName(toLocation) + ".";
+			return Format::Replace(T("You cannot place maps into <location>."),
+				{{"location", LocationName(toLocation)}});
 		bool mapMinables = selectedOutfit->Get("map minables");
 		if(mapSize > 0 && player.HasMapped(mapSize, mapMinables))
-			return "You have already mapped all the systems shown by this map, so there is no reason to buy another.";
+			return T("You have already mapped all the systems shown by this map, so there is no reason to buy another.");
 		return true;
 	}
 
@@ -389,15 +416,18 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 		if(HasLicense(selectedOutfit->TrueName()))
 		{
 			if(fromLocation != OutfitLocation::Shop)
-				return "You cannot " + actionName + " licenses. Once you obtain one, it is yours permanently.";
+				return Format::Replace(T("You cannot <action> licenses. Once you obtain one, it is yours permanently."),
+					{{"action", action}});
 			if(toLocation == OutfitLocation::Cargo || toLocation == OutfitLocation::Storage)
-				return "You cannot place licenses into " + LocationName(toLocation) + ".";
-			return "You already have one of these licenses, so there is no reason to buy another.";
+				return Format::Replace(T("You cannot place licenses into <location>."),
+					{{"location", LocationName(toLocation)}});
+			return T("You already have one of these licenses, so there is no reason to buy another.");
 		}
 		if(fromLocation != OutfitLocation::Shop)
-			return "You cannot " + actionName + " licenses.";
+			return Format::Replace(T("You cannot <action> licenses."), {{"action", action}});
 		if(toLocation != OutfitLocation::Ship)
-			return "You cannot place licenses into " + LocationName(toLocation) + ".";
+			return Format::Replace(T("You cannot place licenses into <location>."),
+				{{"location", LocationName(toLocation)}});
 		return true;
 	}
 
@@ -410,7 +440,7 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 		case OutfitLocation::Ship:
 		{
 			if(!playerShip)
-				return "No ship selected.";
+				return T("No ship selected.");
 
 			vector<pair<string, vector<string>>> dependentOutfitErrors;
 			vector<string> errorDetails;
@@ -443,11 +473,13 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 						{
 							for(const auto &outfit : ship->Outfits() | views::keys)
 								if(outfit->GetPrecise(name) < 0)
-									errorDetails.emplace_back(string("the \"") + outfit->DisplayName() + "\" "
-										"depends on this outfit and must be uninstalled first");
+									errorDetails.emplace_back(Format::Replace(
+										T("the \"<outfit>\" depends on this outfit and must be uninstalled first"),
+										{{"outfit", outfit->DisplayName()}}));
 							if(errorDetails.empty())
-								errorDetails.emplace_back(
-									string("\"") + name + "\" value would be reduced to less than zero");
+								errorDetails.emplace_back(Format::Replace(
+									T("\"<attribute>\" value would be reduced to less than zero"),
+									{{"attribute", name}}));
 						}
 
 					if(!errorDetails.empty())
@@ -460,21 +492,25 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 
 			// The outfit cannot be installed from any ship.
 			if(!foundOutfit)
-				return {canSource, canPlace,
-					"You don't have any " + selectedOutfit->PluralName() + " to " + actionName + "."};
+				return {canSource, canPlace, Format::Replace(
+					T("You don't have any <outfits> to <action>."),
+					{{"outfits", selectedOutfit->PluralName()}, {"action", action}})};
 
 			// Return the errors in the appropriate format.
 			if(!dependentOutfitErrors.empty())
 			{
-				string errorMessage = "You cannot " + actionName + " this from " +
-					(playerShips.size() > 1 ? "any of the selected ships" : "your ship") + ", because:\n";
+				string errorMessage = Format::Replace(
+					T("You cannot <action> this from <ships>, because:\n"),
+					{{"action", action}, {"ships", playerShips.size() > 1 ?
+						T("any of the selected ships") : T("your ship")}});
 				int i = 0;
 				for(const auto &[shipName, errors] : dependentOutfitErrors)
 				{
 					if(playerShips.size() > 1)
 					{
-						errorMessage += to_string(++i) + ". You cannot " + actionName + " this outfit from \""
-							+ shipName + "\", because:\n";
+						errorMessage += Format::Replace(
+							T("<number>. You cannot <action> this outfit from \"<ship>\", because:\n"),
+							{{"number", to_string(++i)}, {"action", action}, {"ship", shipName}});
 					}
 					for(const string &error : errors)
 						errorMessage += "- " + error + '\n';
@@ -490,8 +526,9 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 			if(!(outfitter.Has(selectedOutfit) || player.Stock(selectedOutfit) > 0))
 			{
 				return {canSource, canPlace,
-					"You cannot buy this outfit here. It is only being shown in the list because you already "
-					"have one, but this " + planet->Noun() + " does not sell them."};
+					Format::Replace(T("You cannot buy this outfit here. It is only being shown in the list "
+						"because you already have one, but this <noun> does not sell them."),
+						{{"noun", planet->Noun()}})};
 			}
 
 			// Check special unique outfits, if you already have them.
@@ -501,12 +538,12 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 				bool mapMinables = selectedOutfit->Get("map minables");
 				if(mapSize > 0 && player.HasMapped(mapSize, mapMinables))
 					return {canSource, canPlace,
-						"You have already mapped all the systems shown by this map, "
-						"so there is no reason to buy another."};
+						T("You have already mapped all the systems shown by this map, "
+						"so there is no reason to buy another.")};
 
 				if(HasLicense(selectedOutfit->TrueName()))
 					return {canSource, canPlace,
-						"You already have one of these licenses, so there is no reason to buy another."};
+						T("You already have one of these licenses, so there is no reason to buy another.")};
 			}
 
 			// Determine what you will have to pay to buy this outfit.
@@ -514,21 +551,21 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 			int64_t credits = player.Accounts().Credits();
 			if(cost > credits)
 				return {canSource, canPlace,
-					"You don't have enough money to buy this outfit. You need a further " +
-					Format::CreditString(cost - credits)};
+					Format::Replace(T("You don't have enough money to buy this outfit. You need a further <amount>."),
+						{{"amount", Format::CreditString(cost - credits)}})};
 
 			// Add the cost to buy the required license.
 			int64_t licenseCost = LicenseCost(selectedOutfit, false);
 			if(cost + licenseCost > credits)
 				return {canSource, canPlace,
-					"You don't have enough money to buy this outfit because you also need to buy a "
-					"license for it. You need a further " +
-					Format::CreditString(cost + licenseCost - credits)};
+					Format::Replace(T("You don't have enough money to buy this outfit because you also need to "
+						"buy a license for it. You need a further <amount>."),
+						{{"amount", Format::CreditString(cost + licenseCost - credits)}})};
 
 			// Check that the player has any necessary licenses.
 			if(licenseCost < 0)
 				return {canSource, canPlace,
-					"You cannot buy this outfit, because it requires a license that you don't have."};
+					T("You cannot buy this outfit, because it requires a license that you don't have.")};
 
 			// The outfit can be purchased (available in the outfitter, licensed and affordable).
 			canSource = true;
@@ -538,8 +575,9 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 		{
 			// Do we have any in cargo?
 			if(!player.Cargo().Get(selectedOutfit))
-				return {canSource, canPlace,
-					"You don't have any " + selectedOutfit->PluralName() + " in cargo to " + actionName + "."};
+				return {canSource, canPlace, Format::Replace(
+					T("You don't have any <outfits> in cargo to <action>."),
+					{{"outfits", selectedOutfit->PluralName()}, {"action", action}})};
 			canSource = true;
 			break;
 		}
@@ -547,8 +585,9 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 		{
 			// Do we have any in storage?
 			if(!player.Storage().Get(selectedOutfit))
-				return {canSource, canPlace,
-					"You don't have any " + selectedOutfit->PluralName() + " in storage to " + actionName + "."};
+				return {canSource, canPlace, Format::Replace(
+					T("You don't have any <outfits> in storage to <action>."),
+					{{"outfits", selectedOutfit->PluralName()}, {"action", action}})};
 			canSource = true;
 			break;
 		}
@@ -565,7 +604,7 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 		case OutfitLocation::Ship:
 		{
 			if(!playerShip)
-				return "No ship selected.";
+				return T("No ship selected.");
 
 			// Find if any ship can install the outfit.
 			for(const Ship *ship : playerShips)
@@ -578,48 +617,48 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 			if(!canPlace)
 			{
 				auto TonsFree = [](double needed, double space, const string &name) -> string {
-					return "You cannot install this outfit, because it takes up "
-						+ Format::CargoString(needed, name) + ", and this ship has "
-						+ Format::MassString(space) + " free.";
+					return Format::Replace(T("You cannot install this outfit, because it takes up <needed>, "
+						"and this ship has <free> free."),
+						{{"needed", Format::CargoString(needed, name)}, {"free", Format::MassString(space)}});
 				};
 
 				// If no selected ship can install the outfit, report error based on playerShip.
 				double outfitNeeded = -selectedOutfit->Get("outfit space");
 				double outfitSpace = playerShip->Attributes().Get("outfit space");
 				if(outfitNeeded > outfitSpace)
-					errors.push_back(TonsFree(outfitNeeded, outfitSpace, "outfit space"));
+					errors.push_back(TonsFree(outfitNeeded, outfitSpace, T("outfit space")));
 
 				double weaponNeeded = -selectedOutfit->Get("weapon capacity");
 				double weaponSpace = playerShip->Attributes().Get("weapon capacity");
 				if(weaponNeeded > weaponSpace)
-					errors.push_back("Only part of your ship's outfit capacity is usable for weapons. "
-						+ TonsFree(weaponNeeded, weaponSpace, "weapon space"));
+					errors.push_back(Format::Replace(T("Only part of your ship's outfit capacity is usable for "
+						"weapons. <details>"), {{"details", TonsFree(weaponNeeded, weaponSpace, T("weapon space"))}}));
 
 				double engineNeeded = -selectedOutfit->Get("engine capacity");
 				double engineSpace = playerShip->Attributes().Get("engine capacity");
 				if(engineNeeded > engineSpace)
-					errors.push_back("Only part of your ship's outfit capacity is usable for engines. "
-						+ TonsFree(engineNeeded, engineSpace, "engine space"));
+					errors.push_back(Format::Replace(T("Only part of your ship's outfit capacity is usable for "
+						"engines. <details>"), {{"details", TonsFree(engineNeeded, engineSpace, T("engine space"))}}));
 
 				double cargoNeeded = -selectedOutfit->Get("cargo space");
 				double cargoSpace = playerShip->Attributes().Get("cargo space");
 				if(cargoNeeded > cargoSpace)
-					errors.push_back(TonsFree(cargoNeeded, cargoSpace, "cargo space"));
+					errors.push_back(TonsFree(cargoNeeded, cargoSpace, T("cargo space")));
 
 				int mountsNeeded = -selectedOutfit->Get("turret mounts");
 				int mountsFree = playerShip->Attributes().Get("turret mounts");
 				if(mountsNeeded > mountsFree)
-					errors.emplace_back("This weapon is designed to be installed on a turret mount, "
-						"but your ship does not have any unused turret mounts available.");
+					errors.emplace_back(T("This weapon is designed to be installed on a turret mount, "
+						"but your ship does not have any unused turret mounts available."));
 
 				int gunsNeeded = -selectedOutfit->Get("gun ports");
 				int gunsFree = playerShip->Attributes().Get("gun ports");
 				if(gunsNeeded > gunsFree)
-					errors.emplace_back("This weapon is designed to be installed in a gun port, "
-						"but your ship does not have any unused gun ports available.");
+					errors.emplace_back(T("This weapon is designed to be installed in a gun port, "
+						"but your ship does not have any unused gun ports available."));
 
 				if(selectedOutfit->Get("installable") < 0.)
-					errors.emplace_back("This item is not an outfit that can be installed in a ship.");
+					errors.emplace_back(T("This item is not an outfit that can be installed in a ship."));
 
 				// If the outfit category is ammo, the problem wasn't one of the above attributes, and this outfit
 				// could never have its installation limited by usual means, then assume that the issue is a lack
@@ -627,11 +666,11 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 				if(errors.empty() && selectedOutfit->Category() == "Ammunition" && !outfitNeeded && !weaponNeeded
 						&& !engineNeeded && !cargoNeeded && !mountsNeeded && !gunsNeeded)
 					errors.emplace_back(!playerShip->OutfitCount(selectedOutfit) ?
-						"This outfit is ammunition for a weapon. "
-						"You cannot install it without first installing the appropriate weapon."
-						: "You already have the maximum amount of ammunition for this weapon. "
+						T("This outfit is ammunition for a weapon. "
+						"You cannot install it without first installing the appropriate weapon.")
+						: T("You already have the maximum amount of ammunition for this weapon. "
 						"If you want to install more ammunition, you must first install more ammunition storage "
-						"or another of these weapons.");
+						"or another of these weapons."));
 
 				// Handle other attributes more generically, if none of the above are the problem.
 				if(errors.empty())
@@ -650,21 +689,23 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 						double shipAvailable = playerShip->Attributes().Get(name) - minimum.value();
 						double outfitRequires = -value;
 						if(shipAvailable < outfitRequires)
-							errors.push_back("You cannot install this outfit, because it requires "
-								+ OutfitInfoDisplay::FormatAttribute(name, outfitRequires) + " \"" + name + '"'
-								+ " and this ship has " + OutfitInfoDisplay::FormatAttribute(name, shipAvailable)
-								+ " free.");
+							errors.push_back(Format::Replace(T("You cannot install this outfit, because it "
+								"requires <required> \"<attribute>\" and this ship has <available> free."),
+								{{"required", OutfitInfoDisplay::FormatAttribute(name, outfitRequires)},
+								{"attribute", name},
+								{"available", OutfitInfoDisplay::FormatAttribute(name, shipAvailable)}}));
 					}
 				}
 
 				// For unhandled outfit requirements, show a catch-all error message.
 				if(errors.empty())
-					errors.push_back("You cannot install this outfit in your ship.");
+					errors.push_back(T("You cannot install this outfit in your ship."));
 
 				// Return the errors in the appropriate format.
 				if(errors.size() == 1)
 					return {canSource, canPlace, errors[0]};
-				string errorMessage = "There are several reasons why you cannot " + actionName + " this outfit:\n";
+				string errorMessage = Format::Replace(
+					T("There are several reasons why you cannot <action> this outfit:\n"), {{"action", action}});
 				for(const string &error : errors)
 					errorMessage += "- " + error + '\n';
 				return {canSource, canPlace, errorMessage};
@@ -688,12 +729,17 @@ ShopPanel::TransactionResult OutfitterPanel::CanMoveOutfit(OutfitLocation fromLo
 				canPlace = true;
 			else
 			{
-				string message = "You cannot load this outfit into cargo, because it takes up "
-					+ Format::CargoString(mass, "mass") + " and your fleet";
+				string message;
 				if(couldFit)
-					message += " only has " + Format::CargoString(freeCargo, "cargo space") + " free.";
+					message = Format::Replace(T("You cannot load this outfit into cargo, because it takes up "
+						"<mass> and your fleet only has <free> free."),
+						{{"mass", Format::CargoString(mass, T("mass"))},
+						{"free", Format::CargoString(freeCargo, T("cargo space"))}});
 				else
-					message += "'s largest cargo hold only has " + Format::CargoString(largestHold, "cargo space") + ".";
+					message = Format::Replace(T("You cannot load this outfit into cargo, because it takes up "
+						"<mass> and your fleet's largest cargo hold only has <free> free."),
+						{{"mass", Format::CargoString(mass, T("mass"))},
+						{"free", Format::CargoString(largestHold, T("cargo space"))}});
 				return {canSource, canPlace, message};
 			}
 			break;
@@ -818,7 +864,7 @@ ShopPanel::TransactionResult OutfitterPanel::MoveOutfit(OutfitLocation fromLocat
 				// The current cost is more than the amount of money the player has, so try a smaller amount.
 				if(!--howManyPer)
 					// If the smaller amount becomes zero, we're not able to do anything with cargo.
-					return "Cannot afford to buy this item and load into cargo.";
+					return T("Cannot afford to buy this item and load into cargo.");
 				price = player.StockDepreciation().Value(selectedOutfit, day, howManyPer);
 			}
 
@@ -1050,26 +1096,28 @@ void OutfitterPanel::DrawKey()
 	const Point activeAreaSize{180., checkboxSize.Y()};
 	// Include the label and the sprite (20px) in the active checkbox area.
 	const Point checkboxOffset{.5 * activeAreaSize.X() - .5 * checkboxSize.X(), 0.};
+	const int labelWidth = static_cast<int>(activeAreaSize.X() - labelOffset.X());
+	const Layout keyLabelLayout(labelWidth);
 
 	SpriteShader::Draw(box[showForSale], pos);
-	font.Draw("Show outfits for sale", pos + labelOffset, color[showForSale]);
+	font.Draw({T("Show outfits for sale"), keyLabelLayout}, pos + labelOffset, color[showForSale]);
 	AddZone(Rectangle(pos + checkboxOffset, activeAreaSize), [this](){ ToggleForSale(); });
 
 	pos.Y() += checkboxSize.Y();
 	SpriteShader::Draw(box[showInstalled], pos);
 	// The text color will be "medium" when no ships are selected, regardless of checkmark state,
 	// indicating that the selection is invalid (invalid context).
-	font.Draw("Show outfits installed", pos + labelOffset, color[showInstalled && playerShip]);
+	font.Draw({T("Show outfits installed"), keyLabelLayout}, pos + labelOffset, color[showInstalled && playerShip]);
 	AddZone(Rectangle(pos + checkboxOffset, activeAreaSize), [this]() { ToggleInstalled(); });
 
 	pos.Y() += checkboxSize.Y();
 	SpriteShader::Draw(box[showCargo], pos);
-	font.Draw("Show outfits in cargo", pos + labelOffset, color[showCargo]);
+	font.Draw({T("Show outfits in cargo"), keyLabelLayout}, pos + labelOffset, color[showCargo]);
 	AddZone(Rectangle(pos + checkboxOffset, activeAreaSize), [this](){ ToggleCargo(); });
 
 	pos.Y() += checkboxSize.Y();
 	SpriteShader::Draw(box[showStorage], pos);
-	font.Draw("Show outfits in storage", pos + labelOffset, color[showStorage]);
+	font.Draw({T("Show outfits in storage"), keyLabelLayout}, pos + labelOffset, color[showStorage]);
 	AddZone(Rectangle(pos + checkboxOffset, activeAreaSize), [this](){ ToggleStorage(); });
 }
 
@@ -1227,10 +1275,11 @@ void OutfitterPanel::CheckRefill()
 	{
 		if(refillPref == Preferences::AmmoRefill::ASK || (cost && refillPref == Preferences::AmmoRefill::WHEN_FREE))
 		{
-			string message = "Do you want to reload all the ammunition for your ship";
-			message += (count == 1) ? "?" : "s?";
+			string message = (count == 1) ? T("Do you want to reload all the ammunition for your ship?")
+				: T("Do you want to reload all the ammunition for your ships?");
 			if(cost)
-				message += " It will cost " + Format::CreditString(cost) + ".";
+				message += " " + Format::Replace(T("It will cost <amount>."),
+					{{"amount", Format::CreditString(cost)}});
 			GetUI().Push(DialogPanel::CallFunctionIfOk(this, &OutfitterPanel::Refill, message));
 		}
 		else
@@ -1358,12 +1407,14 @@ void OutfitterPanel::DrawButtons()
 	const Font &font = FontSet::Get(14);
 	const Color &bright = *GameData::Colors().Get("bright");
 	const Color &dim = *GameData::Colors().Get("medium");
+	const Layout sidebarLabelLayout(SIDEBAR_WIDTH / 2);
+	const Layout quantityLabelLayout(65);
 
 	// Draw the row for credits display.
 	const Point creditsPoint(
 		Screen::Right() - SIDEBAR_WIDTH + 10,
 		Screen::Bottom() - ButtonPanelHeight() + 10);
-	font.Draw("You have:", creditsPoint, dim);
+	font.Draw({T("You have:"), sidebarLabelLayout}, creditsPoint, dim);
 	const string credits = Format::CreditString(player.Accounts().Credits());
 	font.Draw({credits, {SIDEBAR_WIDTH - 20, Alignment::RIGHT}}, creditsPoint, bright);
 
@@ -1371,7 +1422,7 @@ void OutfitterPanel::DrawButtons()
 	const Point cargoPoint(
 		Screen::Right() - SIDEBAR_WIDTH + 10,
 		Screen::Bottom() - ButtonPanelHeight() + 30);
-	font.Draw("Cargo Free:", cargoPoint, dim);
+	font.Draw({T("Cargo Free:"), sidebarLabelLayout}, cargoPoint, dim);
 	string space = Format::Number(player.Cargo().Free()) + " / " + Format::Number(player.Cargo().Size());
 	font.Draw({space, {SIDEBAR_WIDTH - 20, Alignment::RIGHT}}, cargoPoint, bright);
 
@@ -1379,26 +1430,26 @@ void OutfitterPanel::DrawButtons()
 	buttonZones.clear();
 
 	// Row 1.
-	DrawButton("_Buy", Rectangle(Point(buttonCenterX + buttonOffsetX * -1, rowBaseY + rowOffsetY * 0), buttonSize),
+	DrawButton(T("_Buy"), Rectangle(Point(buttonCenterX + buttonOffsetX * -1, rowBaseY + rowOffsetY * 0), buttonSize),
 		ButtonActive('b'), hoverButton == 'b', 'b');
-	DrawButton("_Install", Rectangle(Point(buttonCenterX + buttonOffsetX * 0, rowBaseY + rowOffsetY * 0), buttonSize),
+	DrawButton(T("_Install"), Rectangle(Point(buttonCenterX + buttonOffsetX * 0, rowBaseY + rowOffsetY * 0), buttonSize),
 		ButtonActive('i'), hoverButton == 'i', 'i');
-	DrawButton("_Cargo", Rectangle(Point(buttonCenterX + buttonOffsetX * 1, rowBaseY + rowOffsetY * 0), buttonSize),
+	DrawButton(T("_Cargo"), Rectangle(Point(buttonCenterX + buttonOffsetX * 1, rowBaseY + rowOffsetY * 0), buttonSize),
 		ButtonActive('c'), hoverButton == 'c', 'c');
 	// Row 2.
-	DrawButton("_Sell", Rectangle(Point(buttonCenterX + buttonOffsetX * -1, rowBaseY + rowOffsetY * 1), buttonSize),
+	DrawButton(T("_Sell"), Rectangle(Point(buttonCenterX + buttonOffsetX * -1, rowBaseY + rowOffsetY * 1), buttonSize),
 		ButtonActive('s'), hoverButton == 's', 's');
 	DrawButton(!CanMoveOutfit(OutfitLocation::Ship, OutfitLocation::Storage) &&
-		CanMoveOutfit(OutfitLocation::Cargo, OutfitLocation::Storage) ? "_Unload" : "_Uninstall",
+		CanMoveOutfit(OutfitLocation::Cargo, OutfitLocation::Storage) ? T("_Unload") : T("_Uninstall"),
 		Rectangle(Point(buttonCenterX + buttonOffsetX * 0, rowBaseY + rowOffsetY * 1), buttonSize),
 		ButtonActive('u'), hoverButton == 'u', 'u');
-	DrawButton("Sto_re", Rectangle(Point(buttonCenterX + buttonOffsetX * 1, rowBaseY + rowOffsetY * 1), buttonSize),
+	DrawButton(T("Sto_re"), Rectangle(Point(buttonCenterX + buttonOffsetX * 1, rowBaseY + rowOffsetY * 1), buttonSize),
 		ButtonActive('r'), hoverButton == 'r', 'r');
 	// Row 3.
-	DrawButton("_Leave", Rectangle(Point(buttonCenterX + buttonOffsetX * 1, rowBaseY + rowOffsetY * 2), buttonSize),
+	DrawButton(T("_Leave"), Rectangle(Point(buttonCenterX + buttonOffsetX * 1, rowBaseY + rowOffsetY * 2), buttonSize),
 		true, hoverButton == 'l', 'l');
 
-	font.Draw("Quantity:", Screen::BottomRight() - Point(SIDEBAR_WIDTH - 10, 33), dim);
+	font.Draw({T("Quantity:"), quantityLabelLayout}, Screen::BottomRight() - Point(SIDEBAR_WIDTH - 10, 33), dim);
 
 	const Point sqCenter = Screen::BottomRight() - Point(135, 25);
 	selectedQuantity->SetPosition(Rectangle(sqCenter, {86, 20}));
@@ -1427,8 +1478,9 @@ void OutfitterPanel::DrawButtons()
 		{
 			creditsTooltip.SetZone(creditsBox);
 			creditsTooltip.SetText(Format::CreditString(player.Accounts().Credits(), false) + '\n' +
-				Format::MassString(player.Cargo().Free()) + " free out of " +
-				Format::MassString(player.Cargo().Size()) + " total capacity");
+				Format::Replace(T("<free> free out of <total> total capacity"),
+					{{"free", Format::MassString(player.Cargo().Free())},
+					{"total", Format::MassString(player.Cargo().Size())}}));
 			creditsTooltip.Draw();
 		}
 	}

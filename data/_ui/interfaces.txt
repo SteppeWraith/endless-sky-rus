@@ -363,55 +363,68 @@ interface "menu player info"
 		center 360 -105
 		dimensions 100 100
 	label "pilot:"
-		from 250 -35
+		from 245 -35
 		align left
+		width 80
 	string "pilot"
-		from 315 -35
+		from 325 -35
 		align left
-		width 165
+		width 155
 		truncate middle
 	label "ship:"
-		from 250 -15
+		from 245 -15
 		align left
+		width 80
 	string "ship"
-		from 315 -15
+		from 325 -15
 		align left
-		width 165
+		width 155
 		truncate back
 	label "planet:"
-		from 250 15
+		from 245 15
 		align left
+		width 80
 	string "planet"
-		from 315 15
+		from 325 15
 		align left
-		width 165
+		width 155
 		truncate back
 	label "system:"
-		from 250 35
+		from 245 35
 		align left
+		width 80
 	string "system"
-		from 315 35
+		from 325 35
 		align left
-		width 165
+		width 155
 		truncate back
 	label "credits:"
-		from 250 65
+		from 245 65
 		align left
+		width 80
 	string "credits"
-		from 315 65
+		from 325 65
 		align left
+		width 155
+		truncate back
 	label "date:"
-		from 250 85
+		from 245 85
 		align left
+		width 80
 	string "date"
-		from 315 85
+		from 325 85
 		align left
+		width 155
+		truncate back
 	label "playtime:"
-		from 250 105
+		from 245 105
 		align left
+		width 80
 	string "playtime"
-		from 315 105
+		from 325 105
 		align left
+		width 155
+		truncate back
 
 
 
@@ -421,41 +434,59 @@ interface "menu start info"
 		center 360 -105
 		dimensions 220 240
 	label "name:"
-		from 250 -35
+		from 245 -35
 		align left
+		width 80
 	string "name"
-		from 310 -35
+		from 325 -35
 		align left
+		width 155
+		truncate back
 	label "date:"
-		from 250 -15
+		from 245 -15
 		align left
+		width 80
 	string "date"
-		from 310 -15
+		from 325 -15
 		align left
+		width 155
+		truncate back
 	label "planet:"
-		from 250 15
+		from 245 15
 		align left
+		width 80
 	string "planet"
-		from 310 15
+		from 325 15
 		align left
+		width 155
+		truncate back
 	label "system:"
-		from 250 35
+		from 245 35
 		align left
+		width 80
 	string "system"
-		from 310 35
+		from 325 35
 		align left
+		width 155
+		truncate back
 	label "credits:"
-		from 250 65
+		from 245 65
 		align left
+		width 80
 	string "credits"
-		from 310 65
+		from 325 65
 		align left
+		width 155
+		truncate back
 	label "debt:"
-		from 250 85
+		from 245 85
 		align left
+		width 80
 	string "debt"
-		from 310 85
+		from 325 85
 		align left
+		width 155
+		truncate back
 
 
 

@@ -27,6 +27,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Files.h"
 #include "Fleet.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Gamerules.h"
 #include "Government.h"
@@ -942,7 +943,9 @@ void PlayerInfo::AdvanceDate(int amount)
 		for(Mission &mission : missions)
 		{
 			if(mission.CheckDeadline(date) && mission.IsVisible())
-				Messages::Add({"You failed to meet the deadline for the mission \"" + mission.DisplayName() + "\".",
+				Messages::Add({Format::Replace(
+					T("You failed to meet the deadline for the mission \"<mission>\"."),
+					{{"mission", mission.DisplayName()}}),
 					GameData::MessageCategories().Get("high")});
 			if(!mission.IsFailed())
 				mission.Do(Mission::DAILY, *this);
@@ -1833,20 +1836,20 @@ void PlayerInfo::Land(UI &ui)
 	{
 		if(!inactiveMissions.empty())
 		{
-			string message = "These active missions or jobs were deactivated due to a missing definition"
-				" - perhaps you recently removed a plugin?\n";
+			string message = T("These active missions or jobs were deactivated due to a missing definition"
+				" - perhaps you recently removed a plugin?\n");
 			message += Format::IndentedList(inactiveMissions,
 				[](const Mission &mission) -> string { return '"' + mission.DisplayName() + '"'; }, 10) + "\n";
-			message += "They will be reactivated when the necessary plugin is reinstalled.";
+			message += T("They will be reactivated when the necessary plugin is reinstalled.");
 			ui.Push(DialogPanel::Info(message));
 		}
 		if(!invalidEvents.empty())
 		{
-			string message = "These scheduled or past events are undefined or contain undefined data"
-				" - perhaps you recently removed a plugin?\n";
+			string message = T("These scheduled or past events are undefined or contain undefined data"
+				" - perhaps you recently removed a plugin?\n");
 			message += Format::IndentedList(invalidEvents,
 				[](const string &name) -> string { return '"' + name + '"'; }, 10) + "\n";
-			message += "The universe may not be in the proper state until the necessary plugin is reinstalled.";
+			message += T("The universe may not be in the proper state until the necessary plugin is reinstalled.");
 			ui.Push(DialogPanel::Info(message));
 		}
 	}
@@ -1933,7 +1936,7 @@ bool PlayerInfo::TakeOff(UI &ui, const bool distributeCargo)
 		{
 			flagship->AddCrew(-extra);
 			if(extra == 1)
-				Messages::Add({"You fired a crew member to free up a bunk for a passenger.",
+				Messages::Add({T("You fired a crew member to free up a bunk for a passenger."),
 					GameData::MessageCategories().Get("normal")});
 			else
 				Messages::Add({"You fired " + to_string(extra) + " crew members to free up bunks for passengers.",
@@ -1948,7 +1951,7 @@ bool PlayerInfo::TakeOff(UI &ui, const bool distributeCargo)
 	{
 		flagship->AddCrew(-extra);
 		if(extra == 1)
-			Messages::Add({"You fired a crew member because you have no bunk for them.",
+			Messages::Add({T("You fired a crew member because you have no bunk for them."),
 				GameData::MessageCategories().Get("normal")});
 		else
 			Messages::Add({"You fired " + to_string(extra) + " crew members because you have no bunks for them.",
@@ -5641,11 +5644,18 @@ void PlayerInfo::DoAccounting()
 		income["based on outfits and ships"] = balance.assetsReturns;
 	if(!income.empty())
 	{
-		string message = "You receive " + Format::List<map, string, int64_t>(income,
-			[](const pair<string, int64_t> &it)
-			{
-				return Format::CreditString(it.second) + ' ' + it.first;
-			}) + '.';
+		string message = Format::Replace(T("You receive <income>."),
+			{{"income", Format::List<map, string, int64_t>(income,
+				[](const pair<string, int64_t> &it)
+				{
+					const string amount = Format::CreditString(it.second);
+					if(it.first == "salary")
+						return Format::Replace(T("<amount> salary"), {{"amount", amount}});
+					if(it.first == "in tribute")
+						return Format::Replace(T("<amount> in tribute"), {{"amount", amount}});
+					return Format::Replace(T("<amount> based on outfits and ships"),
+						{{"amount", amount}});
+				})}});
 		Messages::Add({message, GameData::MessageCategories().Get("force log")});
 		accounts.AddCredits(salariesIncome + tributeIncome + balance.assetsReturns);
 
@@ -5666,9 +5676,13 @@ void PlayerInfo::DoAccounting()
 			}
 			if(!governments.empty())
 			{
-				message = "You have lost reputation with "
-					+ Format::List(governments, [](const Government *gov){ return "the " + gov->DisplayName(); })
-					+ " due to active tributes.";
+				message = Format::Replace(T("You have lost reputation with <governments> "
+					"due to active tributes."), {{"governments", Format::List(governments,
+						[](const Government *gov)
+						{
+							return Format::Replace(T("the <government>"),
+								{{"government", gov->DisplayName()}});
+						})}});
 				Messages::Add({message, GameData::MessageCategories().Get("normal")});
 			}
 		}

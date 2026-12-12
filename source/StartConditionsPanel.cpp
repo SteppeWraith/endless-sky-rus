@@ -22,6 +22,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "shader/FillShader.h"
 #include "text/Font.h"
 #include "text/FontSet.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "GamerulesPanel.h"
 #include "Information.h"
@@ -139,7 +140,8 @@ void StartConditionsPanel::Draw()
 		if(it == startIt)
 			FillShader::Fill(zone, selectedBackground.Additive(opacity));
 
-		const auto name = DisplayText(it->GetDisplayName(), Truncate::BACK);
+		const auto name = DisplayText(it->GetDisplayName(),
+			{static_cast<int>(entryBox.Width() - 2. * entryTextPadding.X()), Truncate::BACK});
 		font.Draw(name, pos + entryTextPadding, (isHighlighted ? bright : medium).Transparent(opacity));
 	}
 }
@@ -322,8 +324,8 @@ void StartConditionsPanel::Select(StartConditionsList::iterator it)
 	if(startIt == scenarios.end())
 	{
 		// The only time we should be here is if there are no scenarios at all.
-		description->SetText("No valid starting scenarios were defined!\n\n"
-			"Make sure you installed Endless Sky (and any plugins) properly.");
+		description->SetText(T("No valid starting scenarios were defined!\n\n"
+			"Make sure you installed Endless Sky (and any plugins) properly."));
 		return;
 	}
 

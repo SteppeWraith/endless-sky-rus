@@ -18,10 +18,12 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Color.h"
 #include "Command.h"
 #include "DialogPanel.h"
+#include "text/DisplayText.h"
 #include "shader/FillShader.h"
 #include "text/Font.h"
 #include "text/FontSet.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Information.h"
 #include "Interface.h"
@@ -42,17 +44,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 using namespace std;
 
-namespace {
-	const string TRADE_LEVEL[] = {
-		"(very low)",
-		"(low)",
-		"(medium)",
-		"(high)",
-		"(very high)"
-	};
-
-	constexpr size_t SELL_OUTFITS_DISPLAY_LIMIT = 15;
-}
+const size_t SELL_OUTFITS_DISPLAY_LIMIT = 15;
 
 
 
@@ -69,12 +61,15 @@ TradingPanel::~TradingPanel()
 {
 	if(profit)
 	{
-		string message = "You sold " + Format::CargoString(tonsSold, "cargo ");
-
+		string message;
 		if(profit < 0)
-			message += "at a loss of " + Format::CreditString(-profit) + ".";
+			message = Format::Replace(T("You sold <cargo> at a loss of <amount>."),
+				{{"cargo", Format::CargoString(tonsSold, T("cargo"))},
+				{"amount", Format::CreditString(-profit)}});
 		else
-			message += "for a total profit of " + Format::CreditString(profit) + ".";
+			message = Format::Replace(T("You sold <cargo> for a total profit of <amount>."),
+				{{"cargo", Format::CargoString(tonsSold, T("cargo"))},
+				{"amount", Format::CreditString(profit)}});
 
 		Messages::Add({message, GameData::MessageCategories().Get("normal")});
 	}
@@ -104,6 +99,17 @@ void TradingPanel::Draw()
 	int sellX = tradeUi->GetValue("column: sell");
 	int holdX = tradeUi->GetValue("column: in cargo hold");
 
+	// Keep each column inside its own cell so longer translations cannot
+	// overlap the next column. The 5 px gap also separates numbers visually.
+	const Layout nameLayout(priceX - nameX - 5);
+	const Layout priceLayout(levelX - priceX - 5);
+	const Layout levelLayout(profitX - levelX - 5);
+	const Layout profitLayout(buyX - profitX - 5);
+	const Layout buyLayout(sellX - buyX - 5);
+	const Layout sellLayout(holdX - sellX - 5);
+	const Layout holdLayout(max(1, static_cast<int>(box.Right()) - (minX + holdX) - 5));
+	const Layout notForSaleLayout(holdX - levelX - 5);
+
 	const Color &back = *GameData::Colors().Get("faint");
 	int selectedRow = player.MapColoring();
 	if(selectedRow >= 0 && selectedRow < COMMODITY_COUNT)
@@ -117,6 +123,10 @@ void TradingPanel::Draw()
 	const Color &unselected = *GameData::Colors().Get("medium");
 	const Color &selected = *GameData::Colors().Get("bright");
 
+	const string tradeLevel[] = {
+		T("(very low)"), T("(low)"), T("(medium)"), T("(high)"), T("(very high)")
+	};
+
 	string mod = "x " + to_string(Modifier());
 	info.SetString("multiplier", mod);
 
@@ -127,20 +137,22 @@ void TradingPanel::Draw()
 	double outfitCargo = max(0., player.Cargo().OutfitsSizePrecise() - minableCargo);
 	if(minableCargo || outfitCargo || missionCargo)
 	{
-		string str = Format::MassString(ceil(minableCargo + outfitCargo + missionCargo)) + " of ";
+		string cargo;
 		if(minableCargo && missionCargo)
-			str += "mission cargo and other items.";
+			cargo = T("mission cargo and other items");
 		else if(outfitCargo && missionCargo)
-			str += "outfits and mission cargo.";
+			cargo = T("outfits and mission cargo");
 		else if(outfitCargo && minableCargo)
-			str += "outfits and minables.";
+			cargo = T("outfits and minables");
 		else if(outfitCargo)
-			str += "outfits.";
+			cargo = T("outfits");
 		else if(minableCargo)
-			str += "minables.";
+			cargo = T("minables");
 		else
-			str += "mission cargo.";
-		info.SetString("other cargo", str);
+			cargo = T("mission cargo");
+		info.SetString("other cargo", Format::Replace(T("<mass> of <cargo>"),
+			{{"mass", Format::MassString(ceil(minableCargo + outfitCargo + missionCargo))},
+			{"cargo", cargo}}));
 	}
 
 	int i = 0;
@@ -155,18 +167,18 @@ void TradingPanel::Draw()
 
 		bool isSelected = (i++ == selectedRow);
 		const Color &color = (isSelected ? selected : unselected);
-		font.Draw(commodity.name, Point(minX + nameX, y), color);
+		font.Draw({T(commodity.name), nameLayout}, Point(minX + nameX, y), color);
 
 		if(price)
 		{
 			canBuy |= isSelected;
-			font.Draw(to_string(price), Point(minX + priceX, y), color);
+			font.Draw({to_string(price), priceLayout}, Point(minX + priceX, y), color);
 
 			int basis = player.GetBasis(commodity.name);
 			if(basis && basis != price && hold)
 			{
 				string profit = to_string(price - basis);
-				font.Draw(profit, Point(minX + profitX, y), color);
+				font.Draw({profit, profitLayout}, Point(minX + profitX, y), color);
 				info.SetCondition("has profit");
 			}
 			int level = (price - commodity.low);
@@ -176,21 +188,21 @@ void TradingPanel::Draw()
 				level = 4;
 			else
 				level = (5 * level) / (commodity.high - commodity.low);
-			font.Draw(TRADE_LEVEL[level], Point(minX + levelX, y), color);
+			font.Draw({tradeLevel[level], levelLayout}, Point(minX + levelX, y), color);
 
-			font.Draw("[buy]", Point(minX + buyX, y), color);
-			font.Draw("[sell]", Point(minX + sellX, y), color);
+			font.Draw({T("[buy]"), buyLayout}, Point(minX + buyX, y), color);
+			font.Draw({T("[sell]"), sellLayout}, Point(minX + sellX, y), color);
 		}
 		else
 		{
-			font.Draw("----", Point(minX + priceX, y), color);
-			font.Draw("(not for sale)", Point(minX + levelX, y), color);
+			font.Draw({"----", priceLayout}, Point(minX + priceX, y), color);
+			font.Draw({T("(not for sale)"), notForSaleLayout}, Point(minX + levelX, y), color);
 		}
 
 		if(hold)
 		{
 			canSell |= (price != 0);
-			font.Draw(to_string(hold), Point(minX + holdX, y), selected);
+			font.Draw({to_string(hold), holdLayout}, Point(minX + holdX, y), selected);
 		}
 	}
 
@@ -382,18 +394,22 @@ string TradingPanel::OutfitSalesMessage(bool sellMinables) const
 		// Store a description of the count & item, followed by its value.
 		outfitValue.push_back({{}, count, value});
 		if(sellMinables)
-			outfitValue.back().name = Format::SimplePluralization(count, "unit") + " of " + outfit->DisplayName();
+			outfitValue.back().name = Format::Replace(
+				TN("<count> unit of <outfit>", "<count> units of <outfit>", count),
+				{{"count", Format::Number(count)}, {"outfit", outfit->DisplayName()}});
 		else if(count == 1)
 			outfitValue.back().name = outfit->DisplayName();
 		else
-			outfitValue.back().name = Format::Number(count) + " " + outfit->PluralName();
+			outfitValue.back().name = Format::Replace(T("<count> <outfits>"),
+				{{"count", Format::Number(count)}, {"outfits", outfit->PluralName()}});
 	}
 	if(outfitValue.size() == 1)
-		return "Sell " + outfitValue[0].name + " for " + Format::CreditString(profit) + "?";
+		return Format::Replace(T("Sell <item> for <amount>?"),
+			{{"item", outfitValue[0].name}, {"amount", Format::CreditString(profit)}});
 	std::ostringstream out;
-	out << "Sell ";
-	out << Format::CargoString(tonsSold, sellMinables ? "special commodities" : "outfits");
-	out << " for " << Format::CreditString(profit) << '?' << endl;
+	out << Format::Replace(T("Sell <cargo> for <amount>?\n"),
+		{{"cargo", Format::CargoString(tonsSold, sellMinables ? T("special commodities") : T("outfits"))},
+		{"amount", Format::CreditString(profit)}});
 
 	// Sort by decreasing value.
 	sort(outfitValue.begin(), outfitValue.end(), [](const OutfitInfo &left, const OutfitInfo &right)
@@ -409,9 +425,9 @@ string TradingPanel::OutfitSalesMessage(bool sellMinables) const
 		for(size_t i = SELL_OUTFITS_DISPLAY_LIMIT; i < outfitValue.size(); ++i)
 			count += outfitValue[i].count;
 		if(sellMinables)
-			out << "and " << Format::MassString(count) << " more.";
+			out << Format::Replace(T("and <amount> more."), {{"amount", Format::MassString(count)}});
 		else
-			out << "and " << Format::Number(count) << " more.";
+			out << Format::Replace(T("and <count> more."), {{"count", Format::Number(count)}});
 	}
 	return out.str();
 }

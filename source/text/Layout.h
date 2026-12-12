@@ -37,6 +37,11 @@ public:
 	int width = -1;
 	Alignment align = Alignment::LEFT;
 	Truncate truncate = Truncate::NONE;
+	// If width is not negative and the text does not fit, condense it horizontally
+	// (and truncate it only if it would become too narrow to read). This keeps
+	// translations that are longer than the English source inside their UI cells
+	// instead of letting them overlap neighboring elements.
+	bool fit = true;
 };
 
 

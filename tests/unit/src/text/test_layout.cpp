@@ -67,6 +67,7 @@ SCENARIO( "Creating a Layout", "[text][layout]" ) {
 			CHECK( layout.width == -1 );
 			CHECK( layout.align == Alignment::LEFT );
 			CHECK( layout.truncate == Truncate::NONE );
+			CHECK( layout.fit );
 		}
 	}
 	GIVEN( "Individual arguments" ) {

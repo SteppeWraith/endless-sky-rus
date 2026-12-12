@@ -18,6 +18,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "ConditionSet.h"
 #include "ConditionsStore.h"
 #include "DataNode.h"
+#include "text/Translation.h"
 
 using namespace std;
 
@@ -65,7 +66,14 @@ string Paragraphs::ToString() const
 	string result;
 	for(const auto &varsText : text)
 		if(!varsText.second.empty() && varsText.first.Test())
-			result += varsText.second;
+		{
+			// The stored text ends with a newline, but translations use the bare
+			// paragraph as their key.
+			string paragraph = varsText.second;
+			if(paragraph.back() == '\n')
+				paragraph.pop_back();
+			result += T(paragraph) + '\n';
+		}
 	return result;
 }
 

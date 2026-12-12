@@ -23,6 +23,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "shader/FillShader.h"
 #include "text/Font.h"
 #include "text/FontSet.h"
+#include "text/Translation.h"
 #include "GameData.h"
 #include "Information.h"
 #include "Interface.h"
@@ -130,7 +131,7 @@ bool MessageLogPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &comman
 	else if(key == 'i')
 		importantOnly = !importantOnly;
 	else if(key == 'c' && !messages.empty())
-		GetUI().Push(DialogPanel::CallFunctionIfOk(&Messages::ClearLog, "Clear the message log?", false));
+		GetUI().Push(DialogPanel::CallFunctionIfOk(&Messages::ClearLog, T("Clear the message log?"), false));
 
 	return true;
 }

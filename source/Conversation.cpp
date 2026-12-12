@@ -19,6 +19,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "DataWriter.h"
 #include "Endpoint.h"
 #include "text/Format.h"
+#include "text/Translation.h"
 #include "Phrase.h"
 #include "image/Sprite.h"
 #include "image/SpriteSet.h"
@@ -80,7 +81,7 @@ void Conversation::Load(const DataNode &node, const ConditionsStore *playerCondi
 
 				// Store the text of this choice. By default, the choice will
 				// just bring you to the next node in the script.
-				nodes.back().elements.emplace_back(grand.Token(0) + '\n', nodes.size());
+				nodes.back().elements.emplace_back(T(grand.Token(0)) + '\n', nodes.size());
 
 				LoadDestinations(grand, playerConditions);
 			}
@@ -151,7 +152,7 @@ void Conversation::Load(const DataNode &node, const ConditionsStore *playerCondi
 				AddNode();
 
 			// Always append a newline to the end of the text.
-			nodes.back().elements.back().text += key + '\n';
+			nodes.back().elements.back().text += T(key) + '\n';
 
 			// Check whether there is a goto attached to this block of text. If
 			// so, future nodes can't merge onto this one.

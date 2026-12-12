@@ -18,6 +18,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "audio/Audio.h"
 #include "Command.h"
 #include "Files.h"
+#include "text/DisplayText.h"
 #include "text/Font.h"
 #include "text/FontSet.h"
 #include "text/Format.h"
@@ -38,6 +39,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "shader/StarField.h"
 #include "StartConditionsPanel.h"
 #include "System.h"
+#include "text/Translation.h"
 #include "UI.h"
 
 #include "opengl.h"
@@ -156,12 +158,12 @@ void MenuPanel::Draw()
 		else
 			info.SetCondition("pilot dead");
 		info.SetString("pilot", player.FirstName() + " " + player.LastName());
-		info.SetString("ship", "You have died.");
+		info.SetString("ship", T("You have died."));
 	}
 	else
 	{
 		info.SetCondition("no pilot loaded");
-		info.SetString("pilot", "No Pilot Loaded");
+		info.SetString("pilot", T("No Pilot Loaded"));
 	}
 	if(player.IsLoaded() && !player.Pilot()->IsLocked() && !player.Pilot()->GetGamerules().LockGamerules())
 		info.SetCondition("gamerules unlocked");
@@ -261,6 +263,7 @@ void MenuPanel::DrawCredits() const
 	const auto creditsRect = mainMenuUi->GetBox("credits");
 	const int top = static_cast<int>(creditsRect.Top());
 	const int bottom = static_cast<int>(creditsRect.Bottom());
+	const Layout creditsLayout(static_cast<int>(creditsRect.Width()));
 	int y = bottom + 5 - scroll / SCROLL_MOD;
 	for(const string &line : credits)
 	{
@@ -272,7 +275,8 @@ void MenuPanel::DrawCredits() const
 		if(fade)
 		{
 			Color color(((line.empty() || line[0] == ' ') ? .2f : .4f) * fade, 0.f);
-			font.Draw(line, Point(creditsRect.Left(), y), color);
+			font.Draw({line, creditsLayout},
+				Point(creditsRect.Left(), y), color);
 		}
 		y += 20;
 	}

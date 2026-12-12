@@ -44,6 +44,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "shader/SpriteShader.h"
 #include "System.h"
 #include "TextArea.h"
+#include "text/Translation.h"
 #include "text/Truncate.h"
 #include "UI.h"
 
@@ -293,7 +294,7 @@ void MissionPanel::Draw()
 	{
 		pos = DrawPanel(
 			Screen::TopLeft() + Point(0., -availableScroll),
-			"Missions available here:",
+			T("Missions available here:"),
 			available.size(),
 			true);
 		DrawList(available, pos, availableIt, true);
@@ -301,7 +302,7 @@ void MissionPanel::Draw()
 
 	pos = DrawPanel(
 		Screen::TopRight() + Point(-SIDE_WIDTH, -acceptedScroll),
-		"Your current missions:",
+		T("Your current missions:"),
 		AcceptedVisible());
 	DrawList(accepted, pos, acceptedIt);
 
@@ -341,7 +342,7 @@ bool MissionPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, 
 	{
 		if(acceptedIt != accepted.end() && acceptedIt->IsVisible())
 			GetUI().Push(DialogPanel::CallFunctionIfOk(this, &MissionPanel::AbortMission,
-				"Abort mission \"" + acceptedIt->DisplayName() + "\"?"));
+				Format::Replace(T("Abort mission \"<name>\"?"), {{"name", acceptedIt->DisplayName()}})));
 		return true;
 	}
 	else if(key == SDLK_LEFT && availableIt == available.end())
@@ -830,7 +831,8 @@ Point MissionPanel::DrawPanel(Point pos, const string &label, int entries, bool 
 	}
 
 	// Panel title
-	font.Draw(label, pos, title);
+	const Layout titleLayout(static_cast<int>(size.X()) - 10);
+	font.Draw({label, titleLayout}, pos, title);
 	FillShader::Fill(
 		pos + Point(.5 * size.X() - 5., 15.),
 		Point(size.X() - 10., 1.),
@@ -927,8 +929,10 @@ void MissionPanel::DrawMissionInfo()
 	if(availableIt != available.end() || acceptedIt != accepted.end())
 		info.SetCondition("has description");
 
-	info.SetString("cargo free", Format::SimplePluralization(player.Cargo().Free(), "ton"));
-	info.SetString("bunks free", Format::SimplePluralization(player.Cargo().BunksFree(), "bunk"));
+	info.SetString("cargo free", Format::Replace(TN("<count> ton", "<count> tons", player.Cargo().Free()),
+		{{"count", to_string(player.Cargo().Free())}}));
+	info.SetString("bunks free", Format::Replace(TN("<count> bunk", "<count> bunks", player.Cargo().BunksFree()),
+		{{"count", to_string(player.Cargo().BunksFree())}}));
 
 	info.SetString("today", player.GetDate().ToString());
 
@@ -972,30 +976,30 @@ void MissionPanel::DrawTooltips()
 	{
 		string text;
 		if(hoverSort == 0)
-			text = "Filter out missions with a deadline";
+			text = T("Filter out missions with a deadline");
 		else if(hoverSort == 1)
-			text = "Filter out missions that you can't accept";
+			text = T("Filter out missions that you can't accept");
 		else if(hoverSort == 2)
 		{
 			switch(player.GetAvailableSortType())
 			{
 				case 0:
-					text = "Sort alphabetically";
+					text = T("Sort alphabetically");
 					break;
 				case 1:
-					text = "Sort by payment";
+					text = T("Sort by payment");
 					break;
 				case 2:
-					text = "Sort by distance";
+					text = T("Sort by distance");
 					break;
 				case 3:
-					text = "Sort by convenience: "
-							"Prioritize missions going to a planet or system that is already a destination of one of your missions";
+					text = T("Sort by convenience: Prioritize missions going to a planet or system "
+						"that is already a destination of one of your missions");
 					break;
 			}
 		}
 		else if(hoverSort == 3)
-			text = "Sort direction";
+			text = T("Sort direction");
 		tooltip.SetText(text);
 	}
 
@@ -1030,17 +1034,19 @@ void MissionPanel::Accept(bool force)
 			MakeSpaceAndAccept();
 			return;
 		}
-		ostringstream out;
+		string message;
 		if(cargoToSell > 0 && crewToFire > 0)
-			out << "You must fire " << crewToFire << " of your flagship's non-essential crew members and sell "
-				<< Format::CargoString(cargoToSell, "ordinary commodities") << " to make room for this mission. Continue?";
+			message = Format::Replace(T("You must fire <crew> of your flagship's non-essential crew members "
+				"and sell <cargo> to make room for this mission. Continue?"),
+				{{"crew", to_string(crewToFire)},
+				{"cargo", Format::CargoString(cargoToSell, T("ordinary commodities"))}});
 		else if(crewToFire > 0)
-			out << "You must fire " << crewToFire
-				<< " of your flagship's non-essential crew members to make room for this mission. Continue?";
+			message = Format::Replace(T("You must fire <crew> of your flagship's non-essential crew members "
+				"to make room for this mission. Continue?"), {{"crew", to_string(crewToFire)}});
 		else
-			out << "You must sell " << Format::CargoString(cargoToSell, "ordinary commodities")
-				<< " to make room for this mission. Continue?";
-		GetUI().Push(DialogPanel::CallFunctionIfOk(this, &MissionPanel::MakeSpaceAndAccept, out.str()));
+			message = Format::Replace(T("You must sell <cargo> to make room for this mission. Continue?"),
+				{{"cargo", Format::CargoString(cargoToSell, T("ordinary commodities"))}});
+		GetUI().Push(DialogPanel::CallFunctionIfOk(this, &MissionPanel::MakeSpaceAndAccept, message));
 		return;
 	}
 
